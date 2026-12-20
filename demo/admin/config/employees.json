@@ -1,0 +1,247 @@
+{
+  "employees": [
+    {
+      "id": "EMP001",
+      "name": "Abebe Kebede",
+      "department": "Engineering",
+      "phone": "",
+      "active": true,
+      "deviceId": "dev-EMP001",
+      "joined": "2026-11-01",
+      "deviceBoundAt": "2026-12-01T07:49:06+03:00"
+    },
+    {
+      "id": "EMP002",
+      "name": "Tigist Haile",
+      "department": "Finance",
+      "phone": "",
+      "active": true,
+      "deviceId": "dev-EMP002",
+      "joined": "2026-11-01",
+      "deviceBoundAt": "2026-12-01T07:51:03+03:00"
+    },
+    {
+      "id": "EMP003",
+      "name": "Chaltu Gemechu",
+      "department": "Human Resources",
+      "phone": "",
+      "active": true,
+      "deviceId": "dev-EMP003",
+      "joined": "2026-11-01",
+      "deviceBoundAt": "2026-12-01T07:47:06+03:00"
+    },
+    {
+      "id": "EMP004",
+      "name": "Dawit Tesfaye",
+      "department": "Procurement",
+      "phone": "",
+      "active": true,
+      "deviceId": "dev-EMP004",
+      "joined": "2026-11-01",
+      "deviceBoundAt": "2026-12-01T07:35:15+03:00"
+    },
+    {
+      "id": "EMP005",
+      "name": "Lensa Abdissa",
+      "department": "Finance",
+      "phone": "",
+      "active": true,
+      "deviceId": "dev-EMP005",
+      "joined": "2026-11-01",
+      "deviceBoundAt": "2026-12-01T08:43:04+03:00"
+    },
+    {
+      "id": "EMP006",
+      "name": "Gemechis Tolera",
+      "department": "Engineering",
+      "phone": "",
+      "active": true,
+      "deviceId": "dev-EMP006",
+      "joined": "2026-11-01",
+      "deviceBoundAt": "2026-12-01T07:41:44+03:00"
+    },
+    {
+      "id": "EMP007",
+      "name": "Bontu Fikadu",
+      "department": "Administration",
+      "phone": "",
+      "active": true,
+      "deviceId": "dev-EMP007",
+      "joined": "2026-11-01",
+      "deviceBoundAt": "2026-12-01T07:51:47+03:00"
+    },
+    {
+      "id": "EMP008",
+      "name": "Kebede Bekele",
+      "department": "Site Supervision",
+      "phone": "",
+      "active": true,
+      "deviceId": "dev-EMP008",
+      "joined": "2026-11-01",
+      "deviceBoundAt": "2026-12-01T07:41:24+03:00"
+    },
+    {
+      "id": "EMP009",
+      "name": "Tolosa Dinka",
+      "department": "Surveying",
+      "phone": "",
+      "active": true,
+      "deviceId": "dev-EMP009",
+      "joined": "2026-11-01",
+      "deviceBoundAt": "2026-12-01T07:49:08+03:00"
+    },
+    {
+      "id": "EMP010",
+      "name": "Hailu Gutema",
+      "department": "Machine Operator",
+      "phone": "",
+      "active": true,
+      "deviceId": "dev-EMP010",
+      "joined": "2026-11-01",
+      "deviceBoundAt": "2026-12-01T08:52:13+03:00"
+    },
+    {
+      "id": "EMP011",
+      "name": "Meseret Alemu",
+      "department": "Safety",
+      "phone": "",
+      "active": true,
+      "deviceId": "dev-EMP011",
+      "joined": "2026-11-01",
+      "locations": [
+        "adama"
+      ],
+      "deviceBoundAt": "2026-12-01T07:45:22+03:00"
+    },
+    {
+      "id": "EMP012",
+      "name": "Jemal Ahmed",
+      "department": "Foreman",
+      "phone": "",
+      "active": true,
+      "deviceId": "dev-EMP012",
+      "joined": "2026-11-01",
+      "deviceBoundAt": "2026-12-01T07:37:33+03:00"
+    },
+    {
+      "id": "EMP013",
+      "name": "Obsa Lemma",
+      "department": "Site Supervision",
+      "phone": "",
+      "active": true,
+      "deviceId": "dev-EMP013",
+      "joined": "2026-11-01",
+      "deviceBoundAt": "2026-12-01T07:53:10+03:00"
+    },
+    {
+      "id": "EMP014",
+      "name": "Ayantu Megersa",
+      "department": "Water Engineering",
+      "phone": "",
+      "active": true,
+      "deviceId": "dev-EMP014",
+      "joined": "2026-11-01",
+      "deviceBoundAt": "2026-12-01T07:44:01+03:00"
+    },
+    {
+      "id": "EMP015",
+      "name": "Fekadu Wakjira",
+      "department": "Machine Operator",
+      "phone": "",
+      "active": true,
+      "deviceId": "dev-EMP015",
+      "joined": "2026-11-01",
+      "deviceBoundAt": "2026-12-01T07:44:57+03:00"
+    },
+    {
+      "id": "EMP016",
+      "name": "Hanna Girma",
+      "department": "Store Keeper",
+      "phone": "",
+      "active": true,
+      "deviceId": "dev-EMP016",
+      "joined": "2026-11-01",
+      "deviceBoundAt": "2026-12-01T07:47:46+03:00"
+    },
+    {
+      "id": "EMP017",
+      "name": "Desta Mulugeta",
+      "department": "Site Supervision",
+      "phone": "",
+      "active": true,
+      "deviceId": "dev-EMP017",
+      "joined": "2026-11-01",
+      "deviceBoundAt": "2026-12-01T07:49:59+03:00"
+    },
+    {
+      "id": "EMP018",
+      "name": "Biftu Kenea",
+      "department": "Quantity Survey",
+      "phone": "",
+      "active": true,
+      "deviceId": "dev-EMP018",
+      "joined": "2026-11-01",
+      "deviceBoundAt": "2026-12-03T07:33:41+03:00"
+    },
+    {
+      "id": "EMP019",
+      "name": "Yonas Tadesse",
+      "department": "Foreman",
+      "phone": "",
+      "active": true,
+      "deviceId": "dev-EMP019",
+      "joined": "2026-11-01",
+      "deviceBoundAt": "2026-12-01T08:49:53+03:00"
+    },
+    {
+      "id": "EMP020",
+      "name": "Sena Debela",
+      "department": "Safety",
+      "phone": "",
+      "active": true,
+      "deviceId": "dev-EMP020",
+      "joined": "2026-11-01",
+      "deviceBoundAt": "2026-12-01T07:49:11+03:00"
+    },
+    {
+      "id": "EMP021",
+      "name": "Gadisa Fayisa",
+      "department": "Dam Engineering",
+      "phone": "",
+      "active": true,
+      "deviceId": "dev-EMP021",
+      "joined": "2026-11-01",
+      "deviceBoundAt": "2026-12-01T07:25:35+03:00"
+    },
+    {
+      "id": "EMP022",
+      "name": "Mulugeta Abera",
+      "department": "Machine Operator",
+      "phone": "",
+      "active": true,
+      "deviceId": "dev-EMP022",
+      "joined": "2026-11-01",
+      "deviceBoundAt": "2026-12-01T07:26:32+03:00"
+    },
+    {
+      "id": "EMP023",
+      "name": "Rahel Tsegaye",
+      "department": "Surveying",
+      "phone": "",
+      "active": true,
+      "deviceId": "dev-EMP023",
+      "joined": "2026-11-01",
+      "deviceBoundAt": "2026-12-01T07:50:42+03:00"
+    },
+    {
+      "id": "EMP024",
+      "name": "Ibsa Tufa",
+      "department": "Foreman",
+      "phone": "",
+      "active": true,
+      "deviceId": "dev-EMP024",
+      "joined": "2026-11-01",
+      "deviceBoundAt": "2026-12-01T07:50:25+03:00"
+    }
+  ]
+}

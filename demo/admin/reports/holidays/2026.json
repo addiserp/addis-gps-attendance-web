@@ -1,0 +1,62 @@
+[
+  {
+    "date": "2026-01-07",
+    "name": "Genna (Ethiopian Christmas)",
+    "tentative": false,
+    "ethiopian": "Tahsas 29, 2018"
+  },
+  {
+    "date": "2026-01-19",
+    "name": "Timket (Epiphany)",
+    "tentative": false,
+    "ethiopian": "Tir 11, 2018"
+  },
+  {
+    "date": "2026-03-02",
+    "name": "Adwa Victory Day",
+    "tentative": false,
+    "ethiopian": "Yekatit 23, 2018"
+  },
+  {
+    "date": "2026-04-10",
+    "name": "Siklet (Ethiopian Good Friday)",
+    "tentative": false,
+    "ethiopian": "Miyazia 2, 2018"
+  },
+  {
+    "date": "2026-04-12",
+    "name": "Fasika (Ethiopian Easter)",
+    "tentative": false,
+    "ethiopian": "Miyazia 4, 2018"
+  },
+  {
+    "date": "2026-05-01",
+    "name": "International Labour Day",
+    "tentative": false,
+    "ethiopian": "Miyazia 23, 2018"
+  },
+  {
+    "date": "2026-05-05",
+    "name": "Patriots' Victory Day",
+    "tentative": false,
+    "ethiopian": "Miyazia 27, 2018"
+  },
+  {
+    "date": "2026-05-28",
+    "name": "Derg Downfall Day",
+    "tentative": false,
+    "ethiopian": "Ginbot 20, 2018"
+  },
+  {
+    "date": "2026-09-11",
+    "name": "Enkutatash (Ethiopian New Year)",
+    "tentative": false,
+    "ethiopian": "Meskerem 1, 2019"
+  },
+  {
+    "date": "2026-09-27",
+    "name": "Meskel",
+    "tentative": false,
+    "ethiopian": "Meskerem 17, 2019"
+  }
+]

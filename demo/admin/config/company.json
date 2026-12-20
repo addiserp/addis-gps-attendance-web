@@ -1,0 +1,103 @@
+{
+ "name": "Oromia Construction Corporation (Demo)",
+ "timezone": "Africa/Addis_Ababa",
+ "maxAccuracy": 50,
+ "requireSelfie": true,
+ "graceMinutes": 10,
+ "checkInOpensMinutes": 90,
+ "checkOutClosesMinutes": 240,
+ "maxClockDriftMinutes": 10,
+ "reminderMinutes": 10,
+ "reportsStartDate": "2026-12-01",
+ "schedule": {
+  "0": {
+   "on": true,
+   "start": "08:00",
+   "end": "17:00"
+  },
+  "1": {
+   "on": true,
+   "start": "08:00",
+   "end": "17:00"
+  },
+  "2": {
+   "on": true,
+   "start": "08:00",
+   "end": "17:00"
+  },
+  "3": {
+   "on": true,
+   "start": "08:00",
+   "end": "17:00"
+  },
+  "4": {
+   "on": true,
+   "start": "08:00",
+   "end": "17:00"
+  },
+  "5": {
+   "on": true,
+   "start": "08:00",
+   "end": "12:30"
+  },
+  "6": {
+   "on": false,
+   "start": "08:00",
+   "end": "12:30"
+  }
+ },
+ "locations": [
+  {
+   "id": "hq",
+   "name": "Head Office (Finfinne)",
+   "type": "circle",
+   "lat": 9.0108,
+   "lng": 38.7613,
+   "radius": 200,
+   "polygon": []
+  },
+  {
+   "id": "adama",
+   "name": "Adama Road Project",
+   "type": "circle",
+   "lat": 8.54,
+   "lng": 39.27,
+   "radius": 300,
+   "polygon": []
+  },
+  {
+   "id": "bishoftu",
+   "name": "Bishoftu Water Supply",
+   "type": "circle",
+   "lat": 8.752,
+   "lng": 38.978,
+   "radius": 250,
+   "polygon": []
+  },
+  {
+   "id": "sebeta",
+   "name": "Sebeta Building Site",
+   "type": "circle",
+   "lat": 8.911,
+   "lng": 38.621,
+   "radius": 200,
+   "polygon": []
+  },
+  {
+   "id": "ziway",
+   "name": "Ziway Irrigation Dam",
+   "type": "circle",
+   "lat": 7.93,
+   "lng": 38.72,
+   "radius": 400,
+   "polygon": []
+  }
+ ],
+ "geofence": {
+  "type": "circle",
+  "lat": 9.0108,
+  "lng": 38.7613,
+  "radius": 200,
+  "polygon": []
+ }
+}

@@ -1,0 +1,35 @@
+{
+ "overrides": [
+  {
+   "empId": "EMP003",
+   "status": "LEAVE",
+   "note": "Annual leave",
+   "from": "2026-12-08",
+   "to": "2026-12-10"
+  },
+  {
+   "empId": "EMP015",
+   "date": "2026-12-12",
+   "status": "SICK",
+   "note": "Medical certificate"
+  },
+  {
+   "empId": "EMP008",
+   "date": "2026-12-17",
+   "status": "FIELD_WORK",
+   "note": "Material inspection at supplier, Mojo"
+  },
+  {
+   "empId": "EMP020",
+   "date": "2026-12-04",
+   "status": "PERMISSION",
+   "note": "Family matter (approved by site manager)"
+  },
+  {
+   "empId": "EMP016",
+   "date": "2026-12-15",
+   "status": "APPROVED",
+   "note": "Weak GPS inside store; verified by supervisor"
+  }
+ ]
+}

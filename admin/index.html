@@ -276,8 +276,12 @@ const TZ = "Africa/Addis_Ababa";
 const ADMIN_URL = "https://addiserp.github.io/addis-gps-attendance-web/admin/";
 
 /* ------------------------------------------------------------------ state */
+/* Demo mode (?demo): read-only sample data shipped with the page, nothing is saved */
+const DEMO = /[?&]demo\b/.test(location.search);
+const DEMO_BASE = new URL("../demo/", location.href).href;
 let S = {};
-try { S = JSON.parse(localStorage.getItem("att_settings") || "{}"); } catch(e) { S = {}; }
+if (DEMO) S = { adminRepo:"demo/admin", inboxRepo:"demo/inbox", token:"demo", empToken:"demo-token", master:"demo-key-not-real" };
+else { try { S = JSON.parse(localStorage.getItem("att_settings") || "{}"); } catch(e) { S = {}; } }
 const st = { company:null, employees:null, overrides:null, extra:null, index:null, defaultBranch:"main", connected:false };
 
 /* ------------------------------------------------------------------ utils */
@@ -328,6 +332,13 @@ async function hmacHex(keyStr, msgStr){
 
 /* ------------------------------------------------------------------ GitHub API */
 async function gh(path, opts={}){
+  if (DEMO){
+    const json = (o, status=200) => new Response(status===204 ? null : JSON.stringify(o), {status, headers:{"Content-Type":"application/json"}});
+    if (/\/dispatches$/.test(path)) return json(null, 204);
+    if (/\/runs/.test(path)) return json({workflow_runs:[{created_at:new Date().toISOString(), status:"completed", conclusion:"success"}]});
+    if (/^\/repos\/demo\/[^/]+$/.test(path)) return json({default_branch:"main"});
+    return json({}, 404);
+  }
   const res = await fetch("https://api.github.com"+path, {
     ...opts, cache:"no-store",
     headers:{ "Authorization":"Bearer "+S.token, "Accept":opts.accept||"application/vnd.github+json",
@@ -337,12 +348,18 @@ async function gh(path, opts={}){
 }
 const enc = p => p.split("/").map(encodeURIComponent).join("/");
 async function readRaw(repo, path, as="json"){
+  if (DEMO){
+    const r = await fetch(DEMO_BASE + repo.split("/")[1] + "/" + path);
+    if (!r.ok) return null;
+    return as==="json" ? r.json() : as==="blob" ? r.blob() : r.arrayBuffer();
+  }
   const r = await gh(`/repos/${repo}/contents/${enc(path)}?t=${Date.now()}`, {accept:"application/vnd.github.raw+json"});
   if (r.status===404) return null;
   if (!r.ok) throw new Error(`GitHub ${r.status} reading ${path}`);
   return as==="json" ? r.json() : as==="blob" ? r.blob() : r.arrayBuffer();
 }
 async function writeFile(repo, path, b64, message){
+  if (DEMO){ toast("Demo mode: this change is shown but not saved."); return; }
   let lastErr = "";
   for (let attempt=0; attempt<6; attempt++){
     if (attempt) await new Promise(r=>setTimeout(r, 1500*attempt));
@@ -390,6 +407,7 @@ async function connect(){
   } catch(e){ toast(e.message, 6000); showTab("settings"); return false; }
 }
 async function reloadConfig(){
+  if (DEMO) return;
   const [employees, overrides, extra] = await Promise.all([readRaw(S.adminRepo,"config/employees.json"),
     readRaw(S.adminRepo,"config/overrides.json"), readRaw(S.adminRepo,"config/holidays_extra.json")]);
   st.employees = employees || st.employees; st.overrides = overrides || st.overrides; st.extra = extra || st.extra;
@@ -516,7 +534,7 @@ function drawDetailMap(r){
     L.circleMarker(ll,{radius:7,color:p.valid?"#15803d":"#b91c1c",fillOpacity:.9}).bindTooltip(`${p.type} ${p.time}${p.locationName?" · "+p.locationName:""}`).addTo(dmap);
     b.extend(ll);
   });
-  dmap.fitBounds(b.pad(0.2));
+  dmap.fitBounds(b.pad(0.2), {animate:false});
 }
 $("drawer").onclick = e => { if (e.target.id==="drawer") $("drawer").classList.remove("open"); };
 $("modal").onclick = e => { if (e.target.id==="modal") $("modal").classList.remove("open"); };
@@ -1030,6 +1048,7 @@ $("sGen").onclick = () => {
   toast("New key generated. Save, then copy it into the MASTER_KEY secret.", 6000);
 };
 $("sSave").onclick = async () => {
+  if (DEMO){ toast("Demo mode: open the admin page without ?demo to use your own company."); return; }
   const repoName = v => v.trim().replace(/^https?:\/\/github\.com\//i,"").replace(/\.git$/i,"").replace(/^\/+|\/+$/g,"");
   S = { adminRepo:repoName($("sAdmin").value), inboxRepo:repoName($("sInbox").value),
         token:$("sToken").value.trim(), empToken:$("sEmpToken").value.trim(), master:$("sMaster").value.trim() };
@@ -1042,7 +1061,16 @@ $("sSave").onclick = async () => {
   } else $("sMsg").innerHTML = '<span class="err">Could not connect. Check the repo name and token.</span>';
 };
 
-(async () => { renderSettings(); if (await connect()) { showTab("today"); } })();
+(async () => {
+  if (DEMO){
+    document.body.insertAdjacentHTML("afterbegin", `<div style="background:#ca8a04;color:#fff;text-align:center;padding:6px 10px;font-size:13px;font-weight:600">DEMO · sample data, changes are not saved · <a href="./" style="color:#fff">open your real admin page</a></div>`);
+  }
+  renderSettings();
+  if (await connect()){
+    if (DEMO && st.index?.days?.length){ const last = st.index.days[st.index.days.length-1]; $("dayPick").value = last; $("rTo").value = last; $("rFrom").value = last.slice(0,8)+"01"; }
+    showTab("today");
+  }
+})();
 </script>
 </body>
 </html>
