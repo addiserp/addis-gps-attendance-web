@@ -82,6 +82,7 @@ textarea{width:100%;height:110px;border:1px solid #cfd5df;border-radius:12px;pad
   <div class="card" id="today"></div>
   <button class="btn" id="btnIn">CHECK IN</button>
   <button class="btn out" id="btnOut">CHECK OUT</button>
+  <button class="btn sec" id="btnRefresh">⟳ Refresh</button>
   <p class="small muted" style="text-align:center;margin-top:12px">Internet is needed when you check in or out.</p>
   <div class="card rec"><b>Recent records</b><div id="recent" style="margin-top:6px"></div></div>
   <button class="link" id="info">App info</button>
@@ -100,10 +101,11 @@ textarea{width:100%;height:110px;border:1px solid #cfd5df;border-radius:12px;pad
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const LS = { get:k=>{ try{ return JSON.parse(localStorage.getItem("att_"+k)); }catch(e){ return null; } },
              set:(k,v)=>{ try{ localStorage.setItem("att_"+k, JSON.stringify(v)); }catch(e){} },
              del:k=>{ try{ localStorage.removeItem("att_"+k); }catch(e){} } };
-const VERSION = "web-1.0";
+const VERSION = "web-1.1";
 const ETH_MONTHS = ["Meskerem","Tikimt","Hidar","Tahsas","Tir","Yekatit","Megabit","Miyazia","Ginbot","Sene","Hamle","Nehase","Pagume"];
 
 /* ------------------------------------------------------------ helpers */
@@ -155,7 +157,7 @@ async function readCompany(e){
   const r = await gh(e.token, `/repos/${e.inbox}/contents/public/company.json?t=${Date.now()}`, {accept:"application/vnd.github.raw+json"});
   if (r.status===401) throw new Error("Upload key expired or wrong. Ask the admin to enroll this phone again.");
   if (!r.ok) throw new Error("Could not load company settings (code "+r.status+").");
-  const c = await r.json(); if (!c.geofence) throw new Error("Company settings are incomplete. Ask the admin to save Company & rules.");
+  const c = await r.json(); if (!c.geofence && !(c.locations||[]).length) throw new Error("Company settings are incomplete. Ask the admin to save Company & rules.");
   return c;
 }
 /** Creates a file; returns GitHub's commit time (trusted clock) in ms. */
@@ -175,10 +177,20 @@ function inPoly(lat,lng,poly){ let ins=false; for(let i=0,j=poly.length-1;i<poly
 function distPoly(lat,lng,poly){ const k=111320, kx=k*Math.cos(lat*Math.PI/180); const pts=poly.map(p=>[(p[1]-lng)*kx,(p[0]-lat)*k]); let best=Infinity;
   for(let i=0;i<pts.length;i++){ const [ax,ay]=pts[i],[bx,by]=pts[(i+1)%pts.length], dx=bx-ax, dy=by-ay, L=dx*dx+dy*dy;
     const t=L?Math.max(0,Math.min(1,(-ax*dx-ay*dy)/L)):0; best=Math.min(best,Math.hypot(ax+t*dx,ay+t*dy)); } return best; }
-function fenceCheck(c, lat, lng){
-  const f=c.geofence;
+function places(c){
+  if (Array.isArray(c.locations) && c.locations.length) return c.locations;
+  return [Object.assign({id:"main", name:c.name||"Main office"}, c.geofence)];
+}
+function check1(f, lat, lng){
   if (f.type==="polygon" && (f.polygon||[]).length>=3){ const ins=inPoly(lat,lng,f.polygon); return [ins, ins?0:distPoly(lat,lng,f.polygon)]; }
-  const d=haversine(lat,lng,+f.lat,+f.lng); return [d<=+f.radius, d];
+  const d=haversine(lat,lng,+f.lat,+f.lng); return [d<=+(f.radius||150), d];
+}
+/** Same rule as the report engine: inside a location wins, then the nearest. Returns {place, inside, dist}. */
+function locate(c, lat, lng){
+  let best=null;
+  for (const pl of places(c)){ const [ins,d]=check1(pl,lat,lng);
+    if (!best || (ins && !best.inside) || (ins===best.inside && d<best.dist)) best={place:pl, inside:ins, dist:d}; }
+  return best || {place:null, inside:false, dist:Infinity};
 }
 
 /* ------------------------------------------------------------ location */
@@ -289,12 +301,12 @@ function render(){
   const todays=rec.filter(r=>parts(r.ts,tz).date===today.date).sort((a,b)=>a.ts-b.ts);
   const fin=todays.find(r=>r.type==="IN"), lout=[...todays].reverse().find(r=>r.type==="OUT");
   const s=c.schedule&&c.schedule[today.wd];
-  $("today").innerHTML=`<b>Today:</b> ${fin?"checked in "+parts(fin.ts,tz).hm:"not checked in"} · ${lout?"checked out "+parts(lout.ts,tz).hm:"not checked out"}`+
+  $("today").innerHTML=`<b>Today:</b> ${fin?"checked in "+parts(fin.ts,tz).hm+(fin.locName?" at "+esc(fin.locName):""):"not checked in"} · ${lout?"checked out "+parts(lout.ts,tz).hm:"not checked out"}`+
     (s?`<div class="small muted">${s.on?`Working hours ${s.start} – ${s.end}`:"Today is not a working day"}</div>`:"");
   $("recent").innerHTML = rec.length ? rec.slice(0,12).map(r=>{ const p=parts(r.ts,tz);
     const d=new Intl.DateTimeFormat("en-US",{timeZone:tz,weekday:"short",day:"numeric",month:"short"}).format(new Date(r.ts));
     const flags=[!r.inside?"outside area":"", r.clockOff?"phone clock wrong":""].filter(Boolean);
-    return `<div>${d} &nbsp;<b>${r.type==="IN"?"IN&nbsp;":"OUT"}</b> ${p.hm} &nbsp;✓${flags.length?` <span class="err">⚠ ${flags.join(", ")}</span>`:""}</div>`; }).join("") : `<div class="muted">No records yet.</div>`;
+    return `<div>${d} &nbsp;<b>${r.type==="IN"?"IN&nbsp;":"OUT"}</b> ${p.hm}${r.locName?` · ${esc(r.locName)}`:""} &nbsp;✓${flags.length?` <span class="err">⚠ ${flags.join(", ")}</span>`:""}</div>`; }).join("") : `<div class="muted">No records yet.</div>`;
 }
 function verdict(c, type, ts){
   const p=parts(ts, c.timezone||"Africa/Addis_Ababa"); const s=c.schedule&&c.schedule[p.wd];
@@ -337,8 +349,10 @@ async function doPunch(type){
   idle();
   const lat=pos.coords.latitude, lng=pos.coords.longitude, acc=pos.coords.accuracy;
   if (acc > maxAcc){ await dialog("GPS signal is weak",`Accuracy is ±${Math.round(acc)} m but ±${maxAcc} m is needed. Move near a window or outside and try again.\n\nOn iPhone, make sure Precise Location is on for this app.`); return; }
-  const [inside, dist]=fenceCheck(c, lat, lng);
-  if (!inside && !await choice("Outside the company area",`You are about ${Math.round(dist)} m from the company area. Check-in and check-out only count inside the area.\n\nSave this record anyway so the admin can review it?`,"Save anyway","Cancel")) return;
+  const spot=locate(c, lat, lng); const inside=spot.inside, dist=spot.dist, placeName=spot.place?spot.place.name:"company";
+  if (!inside && !await choice("Outside company locations",`You are about ${Math.round(dist)} m from the nearest location (${placeName}). Check-in and check-out only count inside a company location.\n\nSave this record anyway so the admin can review it?`,"Save anyway","Cancel")) return;
+  if (type==="OUT" && inside && prevIn && prevIn.loc && spot.place && prevIn.loc!==spot.place.id &&
+      !await choice("Different location",`You checked in at ${prevIn.locName} today, but you are now at ${placeName}. Check-out must be at the same location as check-in, so this check-out will not count.\n\nSave it anyway?`,"Save anyway","Cancel")) return;
 
   let selfie=null;
   if (c.requireSelfie!==false){
@@ -349,18 +363,26 @@ async function doPunch(type){
   const ts=Date.now(); const day=parts(ts,tz).date; const base=`${e.empId}_${ts}_${type}`;
   const p={ v:1, empId:e.empId, type, ts, lat:lat.toFixed(7), lng:lng.toFixed(7), acc:Math.round(acc), gpsTime:Math.round(pos.timestamp),
             mock:false, autoTime:false, deviceId:e.deviceId, selfie:selfie?`selfies/${day}/${base}.jpg`:"",
-            selfieSha256:selfie?await sha256Hex(selfie):"", app:VERSION, distance:Math.round(dist), inside };
+            selfieSha256:selfie?await sha256Hex(selfie):"", app:VERSION, distance:Math.round(dist), inside,
+            loc:spot.place?spot.place.id:"", locName:spot.place?spot.place.name:"" };
   const canon=[p.v,p.empId,p.type,p.ts,p.lat,p.lng,p.acc,p.gpsTime,p.mock?"1":"0",p.autoTime?"1":"0",p.deviceId,p.selfieSha256].join("|");
   p.sig=await hmacHex(e.key, canon);
   if (selfie) await createFile(e, p.selfie, b64FromBytes(selfie), `selfie ${e.empId}`);
   const serverTime = await createFile(e, `punches/${day}/${base}.json`, btoa(unescape(encodeURIComponent(JSON.stringify(p,null,2)))), `${type} ${e.empId}`);
   const clockOff = serverTime && Math.abs(serverTime-ts) > 3*60000;
-  rec.unshift({type, ts, inside, clockOff}); LS.set("records", rec.slice(0,60));
+  rec.unshift({type, ts, inside, clockOff, loc:p.loc, locName:p.locName}); LS.set("records", rec.slice(0,60));
   idle();
-  let msg=verdict(c,type,ts)+(inside?"":"\n\nSaved as OUTSIDE the company area.");
+  let msg=verdict(c,type,ts)+(inside?"":"\n\nSaved as OUTSIDE company locations.");
   if (clockOff) msg+="\n\n⚠ Your phone clock is wrong, so this record will be rejected. Turn on Settings → General → Date & Time → Set Automatically, then check in again.";
-  await dialog((type==="IN"?"Checked in ":"Checked out ")+parts(ts,tz).hm, msg);
+  await dialog((type==="IN"?"Checked in ":"Checked out ")+parts(ts,tz).hm+(inside?" · "+placeName:""), msg);
 }
+$("btnRefresh").onclick=async()=>{
+  const b=$("btnRefresh"); b.disabled=true; b.textContent="Refreshing…";
+  try{ const c=await readCompany(LS.get("enroll")); LS.set("company",c); render();
+       await dialog("Updated", `${places(c).length} location(s): ${places(c).map(p=>p.name).join(", ")}`); }
+  catch(err){ await dialog("Not updated", err.name==="TypeError"?"No internet connection.":err.message); }
+  finally{ b.disabled=false; b.textContent="⟳ Refresh"; }
+};
 $("btnIn").onclick=()=>punch("IN");
 $("btnOut").onclick=()=>punch("OUT");
 $("info").onclick=async()=>{

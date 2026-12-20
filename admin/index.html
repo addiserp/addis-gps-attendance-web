@@ -1,0 +1,905 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Attendance Admin</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+:root{--bg:#f4f6f9;--card:#fff;--ink:#1d2433;--muted:#6b7385;--line:#e3e7ee;--brand:#14532d;--brand2:#166534;--accent:#ca8a04;
+--ok:#15803d;--okbg:#dcfce7;--warn:#a16207;--warnbg:#fef3c7;--bad:#b91c1c;--badbg:#fee2e2;--info:#1d4ed8;--infobg:#dbeafe;--grey:#475569;--greybg:#e2e8f0}
+*{box-sizing:border-box}body{margin:0;font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+header{background:var(--brand);color:#fff;padding:12px 20px;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+header h1{font-size:18px;margin:0;font-weight:650;letter-spacing:.2px}header .sub{opacity:.8;font-size:12px}
+nav{display:flex;gap:4px;flex-wrap:wrap;margin-left:auto}
+nav button{background:transparent;color:#e7f5ec;border:0;padding:8px 12px;border-radius:8px;font:inherit;cursor:pointer}
+nav button.on{background:rgba(255,255,255,.16);color:#fff;font-weight:600}
+main{max-width:1200px;margin:0 auto;padding:20px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:16px}
+.card h2{font-size:16px;margin:0 0 12px}.card h3{font-size:14px;margin:16px 0 8px}
+.row{display:flex;gap:12px;flex-wrap:wrap;align-items:end}
+label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted);font-weight:500}
+input,select,textarea{font:inherit;padding:7px 9px;border:1px solid #cfd5df;border-radius:8px;background:#fff;color:var(--ink);min-width:0}
+input[type=checkbox]{width:16px;height:16px}
+button.btn{font:inherit;padding:8px 14px;border-radius:8px;border:1px solid #cfd5df;background:#fff;cursor:pointer;font-weight:550}
+button.btn.primary{background:var(--brand2);color:#fff;border-color:var(--brand2)}
+button.btn.danger{color:var(--bad);border-color:#f3b4b4}
+button.btn.small{padding:4px 9px;font-size:12px}
+button.btn:disabled{opacity:.5;cursor:default}
+table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:12px;color:var(--muted);font-weight:600;background:#f8fafc;position:sticky;top:0}
+tr.click{cursor:pointer}tr.click:hover td{background:#f8fafc}
+.tbl{overflow:auto;max-height:70vh;border:1px solid var(--line);border-radius:10px}
+.pill{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap}
+.s-ok{background:var(--okbg);color:var(--ok)}.s-warn{background:var(--warnbg);color:var(--warn)}.s-bad{background:var(--badbg);color:var(--bad)}
+.s-info{background:var(--infobg);color:var(--info)}.s-grey{background:var(--greybg);color:var(--grey)}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px;margin-bottom:16px}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.tile .n{font-size:26px;font-weight:700}.tile .t{font-size:12px;color:var(--muted)}
+.muted{color:var(--muted)}.small{font-size:12px}.err{color:var(--bad)}.okc{color:var(--ok)}
+#map,#dmap{height:380px;border-radius:10px;border:1px solid var(--line)}#dmap{height:220px}
+.grid td,.grid th{padding:4px 5px;text-align:center;font-size:12px;border:1px solid var(--line)}
+.grid td.nm{text-align:left;white-space:nowrap}
+.c-P{background:#dcfce7}.c-L,.c-E{background:#fef3c7}.c-LE,.c-MO,.c-MI{background:#fed7aa}.c-A{background:#fee2e2}.c-H{background:#e2e8f0}
+.c-LV,.c-S,.c-PM{background:#dbeafe}.c-F,.c-Ps{background:#dcfce7}.c-W{background:#e0f2fe}
+.drawer{position:fixed;inset:0;background:rgba(15,23,42,.45);display:none;z-index:2000}
+.drawer.open{display:block}.drawer .panel{position:absolute;right:0;top:0;bottom:0;width:min(560px,100%);background:#fff;overflow:auto;padding:20px}
+.modal{position:fixed;inset:0;background:rgba(15,23,42,.45);display:none;z-index:2100;align-items:center;justify-content:center}
+.modal.open{display:flex}.modal .box{background:#fff;border-radius:14px;padding:20px;width:min(520px,94%);max-height:92vh;overflow:auto}
+.punch{border:1px solid var(--line);border-radius:10px;padding:10px;margin:8px 0;display:flex;gap:12px}
+.punch img{width:90px;height:110px;object-fit:cover;border-radius:8px;background:#eef1f5;flex:none}
+.reason{color:var(--bad);font-size:12px}.infol{color:var(--muted);font-size:12px}
+#toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#111827;color:#fff;padding:10px 16px;border-radius:10px;display:none;z-index:3000;max-width:90%}
+code,.mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px}
+.steps li{margin:6px 0}.hint{background:#f8fafc;border:1px dashed #cbd5e1;border-radius:10px;padding:10px 12px;font-size:13px}
+.sched td{padding:5px 8px}.sched th{position:static}.sched input[type=time]{width:118px;padding:6px}
+.loclist{display:flex;flex-wrap:wrap;gap:8px}
+.loc{display:flex;flex-direction:column;align-items:flex-start;gap:2px;border:1px solid var(--line);background:#fff;border-radius:10px;padding:8px 12px;font:inherit;cursor:pointer;text-align:left}
+.loc.on{border-color:#ca8a04;box-shadow:0 0 0 2px #fde68a}
+.results{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.res{text-align:left;border:1px solid var(--line);background:#fff;border-radius:8px;padding:8px 10px;font:inherit;font-size:13px;cursor:pointer}
+@media (max-width:640px){ main{padding:12px} header nav{margin-left:0} #map{height:320px} .row > label{min-width:0} }.hidden{display:none!important}
+</style>
+</head>
+<body>
+<header>
+  <div><h1 id="hdrName">Attendance Admin</h1><div class="sub" id="hdrSub">GPS + selfie attendance · reports by GitHub Actions</div></div>
+  <nav id="nav">
+    <button data-tab="today" class="on">Daily</button>
+    <button data-tab="reports">Monthly reports</button>
+    <button data-tab="employees">Employees</button>
+    <button data-tab="company">Company &amp; rules</button>
+    <button data-tab="holidays">Holidays</button>
+    <button data-tab="settings">Settings</button>
+  </nav>
+</header>
+<main>
+
+<!-- DAILY -->
+<section id="tab-today">
+  <div class="card">
+    <div class="row">
+      <label>Date<input type="date" id="dayPick"></label>
+      <button class="btn" id="dayPrev">◀</button><button class="btn" id="dayNext">▶</button>
+      <button class="btn" id="dayToday">Today</button>
+      <div style="flex:1"></div>
+      <div class="small muted" id="runInfo"></div>
+      <button class="btn primary" id="refreshNow">Refresh reports now</button>
+    </div>
+    <div class="small muted" id="dayInfo" style="margin-top:8px"></div>
+  </div>
+  <div class="tiles" id="dayTiles"></div>
+  <div class="card"><div class="tbl"><table id="dayTable"></table></div></div>
+</section>
+
+<!-- MONTHLY -->
+<section id="tab-reports" class="hidden">
+  <div class="card">
+    <div class="row">
+      <label>Month<select id="monthPick"></select></label>
+      <button class="btn" id="dlXlsx">Download Excel</button>
+      <button class="btn" id="dlCsv">Download CSV</button>
+      <div class="small muted" id="monthInfo"></div>
+    </div>
+  </div>
+  <div class="card"><h2>Summary</h2><div class="tbl"><table id="sumTable"></table></div></div>
+  <div class="card"><h2>Monthly grid</h2>
+    <div class="small muted" style="margin-bottom:8px">P present · L late · E early leave · LE both · A absent · MI/MO missing check-in/out · H holiday · LV/S/PM leave/sick/permission · F field work · P* approved by admin</div>
+    <div class="tbl"><table class="grid" id="gridTable"></table></div></div>
+  <div class="card"><h2>Leave &amp; corrections</h2><div class="tbl"><table id="ovTable"></table></div></div>
+</section>
+
+<!-- EMPLOYEES -->
+<section id="tab-employees" class="hidden">
+  <div class="card">
+    <h2>Register employee</h2>
+    <div class="row">
+      <label style="flex:2">Full name<input id="eName" placeholder="e.g. Abebe Kebede"></label>
+      <label>Department<input id="eDept"></label>
+      <label>Phone<input id="ePhone" placeholder="09..."></label>
+      <label>Start date<input type="date" id="eJoined"></label>
+      <button class="btn primary" id="eAdd">Add employee</button>
+    </div>
+  </div>
+  <div class="card"><h2>Employees</h2><div class="tbl"><table id="empTable"></table></div></div>
+</section>
+
+<!-- COMPANY -->
+<section id="tab-company" class="hidden">
+  <div class="card">
+    <h2>Company</h2>
+    <div class="row">
+      <label style="flex:1;min-width:200px">Company name<input id="cName"></label>
+      <label>Max GPS error (m)<input type="number" id="cAcc" min="5" max="500" style="width:110px"></label>
+    </div>
+  </div>
+  <div class="card">
+    <h2>Locations / branches</h2>
+    <p class="small muted" style="margin-top:-6px">Employees can check in at any location they are assigned to. Check-out must be at the same location as that day's check-in.</p>
+    <div id="locList" class="loclist"></div>
+    <button class="btn" id="locAdd" style="margin-top:10px">+ Add location</button>
+  </div>
+  <div class="card" id="locEditor">
+    <h2 id="locTitle">Location</h2>
+    <div class="row">
+      <label style="flex:1;min-width:180px">Location name<input id="lName" placeholder="e.g. Head office, Bole branch"></label>
+      <label>Area shape<select id="cType"><option value="circle">Circle</option><option value="polygon">Drawn boundary</option></select></label>
+      <label>Radius (m)<input type="number" id="cRadius" min="20" max="5000" style="width:100px"></label>
+    </div>
+    <h3>Find the place</h3>
+    <div class="row">
+      <button class="btn primary" id="cHere">📍 Use my location</button>
+      <label style="flex:1;min-width:200px">Search a place<input id="lSearch" placeholder="e.g. Bole Medhanialem, Addis Ababa"></label>
+      <button class="btn" id="lSearchBtn">Search</button>
+    </div>
+    <div id="lResults" class="results"></div>
+    <div class="row" style="margin-top:8px">
+      <label style="flex:1;min-width:200px">Or paste coordinates or a Google Maps link<input id="lPaste" placeholder="9.0108, 38.7613   or   https://www.google.com/maps/...@9.01,38.76,17z"></label>
+      <button class="btn" id="lPasteBtn">Go</button>
+    </div>
+    <div class="small muted" id="mapHelp" style="margin:10px 0 8px"></div>
+    <div id="map"></div>
+    <div class="small muted" id="cCoords" style="margin-top:6px"></div>
+    <div class="row" style="margin-top:10px">
+      <button class="btn" id="cClearPoly">Clear boundary</button>
+      <button class="btn danger" id="locDel">Delete this location</button>
+    </div>
+  </div>
+  <div class="card">
+    <h2>Time rules</h2>
+    <div class="row">
+      <label>Grace period (min)<input type="number" id="cGrace" style="width:110px"></label>
+      <label>Check-in opens before start (min)<input type="number" id="cOpen" style="width:110px"></label>
+      <label>Check-out allowed after end (min)<input type="number" id="cClose" style="width:110px"></label>
+      <label>Max phone clock error (min)<input type="number" id="cDrift" style="width:110px"></label>
+      <label>Reports start on<input type="date" id="cStart"></label>
+      <label style="flex-direction:row;align-items:center;gap:8px;color:var(--ink)"><input type="checkbox" id="cSelfie"> Selfie required</label>
+    </div>
+    <h3>Working days and hours</h3>
+    <div style="overflow-x:auto;max-width:100%"><table class="sched" style="width:auto" id="schedTable"></table></div>
+    <p class="small muted">An employee is <b>late</b> when check-in is after start + grace, and <b>early leave</b> when check-out is before the end time. Punches outside the allowed window are rejected.</p>
+    <button class="btn primary" id="cSave">Save company, locations &amp; rules</button> <span class="small" id="cMsg"></span>
+  </div>
+</section>
+
+<!-- HOLIDAYS -->
+<section id="tab-holidays" class="hidden">
+  <div class="card">
+    <div class="row"><label>Year<select id="hYear"></select></label>
+      <div class="small muted" style="flex:1">National holidays are calculated automatically (Genna, Timket, Adwa, Siklet, Fasika, Labour Day, Patriots' Day, Derg Downfall, Enkutatash, Meskel). Islamic holidays follow the moon: confirm them each year when the government announces the date.</div></div>
+  </div>
+  <div class="card"><h2>Holidays this year</h2><div class="tbl"><table id="hTable"></table></div>
+    <p class="small muted">The list reflects the last report run. After you save changes, it updates within about a minute.</p></div>
+  <div class="card"><h2>Add holiday or company closure</h2>
+    <div class="row"><label>Date<input type="date" id="hDate"></label><label style="flex:1">Name<input id="hName" placeholder="e.g. Eid al-Fitr, Company anniversary"></label>
+      <label style="flex-direction:row;align-items:center;gap:8px;color:var(--ink)"><input type="checkbox" id="hTent"> Tentative</label>
+      <button class="btn primary" id="hAdd">Add</button></div>
+    <h3>Admin-managed dates</h3><div class="tbl"><table id="hExtra"></table></div>
+  </div>
+</section>
+
+<!-- SETTINGS -->
+<section id="tab-settings" class="hidden">
+  <div class="card">
+    <h2>Connection</h2>
+    <div class="row">
+      <label style="flex:1">Admin repo (owner/name)<input id="sAdmin" placeholder="addiserp/addis-gps-attendance"></label>
+      <label style="flex:1">Inbox repo (owner/name)<input id="sInbox" placeholder="addiserp/addis-gps-attendance-inbox"></label>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <label style="flex:1">Admin token (access to both repos)<input id="sToken" type="password" placeholder="github_pat_..."></label>
+      <label style="flex:1">Employee upload token (inbox only)<input id="sEmpToken" type="password" placeholder="github_pat_..."></label>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <label style="flex:1">Master signing key<input id="sMaster" type="password" class="mono"></label>
+      <button class="btn" id="sGen">Generate new key</button>
+      <button class="btn" id="sShow">Show / hide keys</button>
+    </div>
+    <div class="row" style="margin-top:14px"><button class="btn primary" id="sSave">Save &amp; connect</button><span id="sMsg" class="small"></span></div>
+    <p class="small">Use the admin page from its web address so “Use my location” works on phones: <a id="adminLink" target="_blank" rel="noopener"></a></p>
+    <p class="small muted">These are stored only in this browser. Use this page only on your own computer. Copy the master key into the admin repo's Actions secret <code>MASTER_KEY</code>; if you lose it, every phone must be enrolled again.</p>
+  </div>
+  <div class="card"><h2>Setup checklist</h2><ol class="steps" id="checklist"></ol></div>
+</section>
+</main>
+
+<div class="drawer" id="drawer"><div class="panel" id="drawerPanel"></div></div>
+<div class="modal" id="modal"><div class="box" id="modalBox"></div></div>
+<div id="toast"></div>
+
+<script>
+"use strict";
+/* ------------------------------------------------------------------ constants */
+const STATUS = {
+  PRESENT:["Present","s-ok"], LATE:["Late","s-warn"], EARLY_LEAVE:["Early leave","s-warn"], LATE_EARLY:["Late + early","s-bad"],
+  MISSING_OUT:["No check-out","s-bad"], MISSING_IN:["No check-in","s-bad"], ABSENT:["Absent","s-bad"], HOLIDAY:["Holiday","s-grey"],
+  OFF:["Day off","s-grey"], LEAVE:["Leave","s-info"], SICK:["Sick leave","s-info"], PERMISSION:["Permission","s-info"],
+  FIELD_WORK:["Field work","s-ok"], APPROVED:["Present (approved)","s-ok"], AT_WORK:["At work","s-info"], NOT_IN_YET:["Not in yet","s-grey"], NOT_EMPLOYED:["-","s-grey"]
+};
+const OVERRIDES = [["LEAVE","Leave"],["SICK","Sick leave"],["PERMISSION","Permission"],["FIELD_WORK","Field work (counts present)"],["APPROVED","Present (approved by admin)"],["ABSENT","Absent"]];
+const DAYS = ["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"];
+const TZ = "Africa/Addis_Ababa";
+const ADMIN_URL = "https://addiserp.github.io/addis-gps-attendance-web/admin/";
+
+/* ------------------------------------------------------------------ state */
+let S = {};
+try { S = JSON.parse(localStorage.getItem("att_settings") || "{}"); } catch(e) { S = {}; }
+const st = { company:null, employees:null, overrides:null, extra:null, index:null, defaultBranch:"main", connected:false };
+
+/* ------------------------------------------------------------------ utils */
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+function toast(msg, ms=3200){ const t=$("toast"); t.textContent=msg; t.style.display="block"; clearTimeout(t._h); t._h=setTimeout(()=>t.style.display="none", ms); }
+function todayAddis(){ return new Intl.DateTimeFormat("en-CA",{timeZone:TZ}).format(new Date()); }
+function addDays(iso, n){ const d=new Date(iso+"T12:00:00Z"); d.setUTCDate(d.getUTCDate()+n); return d.toISOString().slice(0,10); }
+function pill(code){ const s=STATUS[code]||[code,"s-grey"]; return `<span class="pill ${s[1]}">${esc(s[0])}</span>`; }
+function mins(m){ return m ? `${m} min` : ""; }
+function hrs(m){ return m ? (m/60).toFixed(1)+" h" : ""; }
+function utf8ToB64(str){ const bytes=new TextEncoder().encode(str); return bytesToB64(bytes); }
+function bytesToB64(bytes){ let s=""; for(let i=0;i<bytes.length;i+=0x8000) s+=String.fromCharCode.apply(null, bytes.subarray(i,i+0x8000)); return btoa(s); }
+function hex(buf){ return [...new Uint8Array(buf)].map(b=>b.toString(16).padStart(2,"0")).join(""); }
+
+/* SHA-256 / HMAC with WebCrypto, pure-JS fallback when the page is opened from a non-secure origin */
+function sha256Js(bytes){
+  const K=[0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];
+  let H=[0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];
+  const l=bytes.length, nb=((l+9+63)>>6)<<6, m=new Uint8Array(nb); m.set(bytes); m[l]=0x80;
+  const dv=new DataView(m.buffer); dv.setUint32(nb-4, (l*8)>>>0); dv.setUint32(nb-8, Math.floor(l/0x20000000));
+  const w=new Uint32Array(64), r=(x,n)=>(x>>>n)|(x<<(32-n));
+  for(let o=0;o<nb;o+=64){
+    for(let i=0;i<16;i++) w[i]=dv.getUint32(o+i*4);
+    for(let i=16;i<64;i++){ const s0=r(w[i-15],7)^r(w[i-15],18)^(w[i-15]>>>3), s1=r(w[i-2],17)^r(w[i-2],19)^(w[i-2]>>>10); w[i]=(w[i-16]+s0+w[i-7]+s1)>>>0; }
+    let [a,b,c,d,e,f,g,h]=H;
+    for(let i=0;i<64;i++){ const t1=(h+(r(e,6)^r(e,11)^r(e,25))+((e&f)^(~e&g))+K[i]+w[i])>>>0, t2=((r(a,2)^r(a,13)^r(a,22))+((a&b)^(a&c)^(b&c)))>>>0;
+      h=g;g=f;f=e;e=(d+t1)>>>0;d=c;c=b;b=a;a=(t1+t2)>>>0; }
+    H=[H[0]+a,H[1]+b,H[2]+c,H[3]+d,H[4]+e,H[5]+f,H[6]+g,H[7]+h].map(x=>x>>>0);
+  }
+  const out=new Uint8Array(32); const ov=new DataView(out.buffer); H.forEach((x,i)=>ov.setUint32(i*4,x)); return out;
+}
+async function sha256(bytes){
+  if (window.crypto && crypto.subtle) return new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+  return sha256Js(bytes);
+}
+async function hmacHex(keyStr, msgStr){
+  const enc=new TextEncoder(), key=enc.encode(keyStr), msg=enc.encode(msgStr);
+  if (window.crypto && crypto.subtle){
+    const k=await crypto.subtle.importKey("raw", key, {name:"HMAC",hash:"SHA-256"}, false, ["sign"]);
+    return hex(await crypto.subtle.sign("HMAC", k, msg));
+  }
+  let k=key; if(k.length>64) k=sha256Js(k); const kp=new Uint8Array(64); kp.set(k);
+  const ipad=kp.map(b=>b^0x36), opad=kp.map(b=>b^0x5c);
+  const inner=sha256Js(new Uint8Array([...ipad,...msg]));
+  return hex(sha256Js(new Uint8Array([...opad,...inner])));
+}
+
+/* ------------------------------------------------------------------ GitHub API */
+async function gh(path, opts={}){
+  const res = await fetch("https://api.github.com"+path, {
+    ...opts, cache:"no-store",
+    headers:{ "Authorization":"Bearer "+S.token, "Accept":opts.accept||"application/vnd.github+json",
+              "X-GitHub-Api-Version":"2022-11-28", ...(opts.body?{"Content-Type":"application/json"}:{}) }
+  });
+  return res;
+}
+const enc = p => p.split("/").map(encodeURIComponent).join("/");
+async function readRaw(repo, path, as="json"){
+  const r = await gh(`/repos/${repo}/contents/${enc(path)}?t=${Date.now()}`, {accept:"application/vnd.github.raw+json"});
+  if (r.status===404) return null;
+  if (!r.ok) throw new Error(`GitHub ${r.status} reading ${path}`);
+  return as==="json" ? r.json() : as==="blob" ? r.blob() : r.arrayBuffer();
+}
+async function writeFile(repo, path, b64, message){
+  let lastErr = "";
+  for (let attempt=0; attempt<6; attempt++){
+    if (attempt) await new Promise(r=>setTimeout(r, 1500*attempt));
+    let sha;
+    const g = await gh(`/repos/${repo}/contents/${enc(path)}?t=${Date.now()}`);
+    if (g.ok) sha = (await g.json()).sha; else if (g.status!==404) throw new Error(`GitHub ${g.status} on ${path}`);
+    const r = await gh(`/repos/${repo}/contents/${enc(path)}`, {method:"PUT", body:JSON.stringify({message, content:b64, ...(sha?{sha}:{})})});
+    if (r.ok) return;
+    lastErr = `${r.status} ${(await r.text()).slice(0,160)}`;
+    if (r.status!==409 && r.status!==422) throw new Error(`GitHub error saving ${path}: ${lastErr}`);
+  }
+  throw new Error(`Could not save ${path}. GitHub said: ${lastErr}`);
+}
+const writeJSON = (repo, path, obj, msg) => writeFile(repo, path, utf8ToB64(JSON.stringify(obj, null, 2)+"\n"), msg);
+
+/* ------------------------------------------------------------------ boot */
+document.querySelectorAll("#nav button").forEach(b => b.onclick = () => showTab(b.dataset.tab));
+function showTab(t){
+  document.querySelectorAll("#nav button").forEach(b=>b.classList.toggle("on", b.dataset.tab===t));
+  document.querySelectorAll("main > section").forEach(s=>s.classList.toggle("hidden", s.id!=="tab-"+t));
+  if (t==="company") renderCompany();
+  if (t==="reports") loadMonth();
+  if (t==="holidays") renderHolidays();
+  if (t==="employees") renderEmployees();
+  if (t==="settings") renderSettings();
+  if (t==="today") loadDay();
+}
+
+async function connect(){
+  if (!S.adminRepo || !S.token){ showTab("settings"); return false; }
+  try {
+    const r = await gh(`/repos/${S.adminRepo}`);
+    if (!r.ok) throw new Error(r.status===404 ? "Admin repo not found or token has no access" : "GitHub error "+r.status);
+    st.defaultBranch = (await r.json()).default_branch || "main";
+    const [company, employees, overrides, extra, index] = await Promise.all([
+      readRaw(S.adminRepo,"config/company.json"), readRaw(S.adminRepo,"config/employees.json"),
+      readRaw(S.adminRepo,"config/overrides.json"), readRaw(S.adminRepo,"config/holidays_extra.json"),
+      readRaw(S.adminRepo,"reports/index.json")]);
+    st.company = company || {}; st.employees = employees || {employees:[]}; st.overrides = overrides || {overrides:[]};
+    st.extra = extra || {holidays:[],removed:[]}; st.index = index;
+    st.connected = true;
+    $("hdrName").textContent = (st.company.name || "Company") + " · Attendance";
+    return true;
+  } catch(e){ toast(e.message, 6000); showTab("settings"); return false; }
+}
+async function reloadConfig(){
+  const [employees, overrides, extra] = await Promise.all([readRaw(S.adminRepo,"config/employees.json"),
+    readRaw(S.adminRepo,"config/overrides.json"), readRaw(S.adminRepo,"config/holidays_extra.json")]);
+  st.employees = employees || st.employees; st.overrides = overrides || st.overrides; st.extra = extra || st.extra;
+}
+
+/* ------------------------------------------------------------------ DAILY */
+$("dayPick").value = todayAddis();
+$("dayPick").onchange = loadDay;
+$("dayPrev").onclick = () => { $("dayPick").value = addDays($("dayPick").value,-1); loadDay(); };
+$("dayNext").onclick = () => { $("dayPick").value = addDays($("dayPick").value, 1); loadDay(); };
+$("dayToday").onclick = () => { $("dayPick").value = todayAddis(); loadDay(); };
+$("refreshNow").onclick = triggerRun;
+let dayDoc = null;
+
+async function loadDay(){
+  if (!st.connected) return;
+  const d = $("dayPick").value;
+  $("dayTable").innerHTML = `<tr><td class="muted">Loading…</td></tr>`;
+  dayDoc = await readRaw(S.adminRepo, `reports/daily/${d}.json`).catch(e=>{ toast(e.message); return null; });
+  runStatus();
+  if (!dayDoc){
+    $("dayTiles").innerHTML = "";
+    $("dayInfo").textContent = "";
+    $("dayTable").innerHTML = `<tr><td class="muted">No report for ${esc(d)} yet. Reports update every 30 minutes during work hours, or press “Refresh reports now”.</td></tr>`;
+    return;
+  }
+  const hol = dayDoc.holiday ? ` · Holiday: ${dayDoc.holiday.name}${dayDoc.holiday.tentative?" (tentative)":""}` : "";
+  $("dayInfo").textContent = `${dayDoc.weekday} · ${dayDoc.ethiopian} (Ethiopian calendar)${hol} · updated ${dayDoc.generated.replace("T"," ").slice(0,16)}`;
+  const rows = dayDoc.rows.filter(r=>r.status!=="NOT_EMPLOYED");
+  const c = s => rows.filter(r=>s.includes(r.status)).length;
+  const flagged = rows.reduce((a,r)=>a+r.flags,0) + (dayDoc.unknownPunches||[]).length;
+  const tiles = [["Employees",rows.length,""],["On time",c(["PRESENT","APPROVED","FIELD_WORK"]),"okc"],["Late",c(["LATE","LATE_EARLY"]),""],
+    ["Early leave",c(["EARLY_LEAVE","LATE_EARLY"]),""],["Absent",c(["ABSENT"]),"err"],["Missing punch",c(["MISSING_IN","MISSING_OUT"]),"err"],
+    ["At work / not in",c(["AT_WORK","NOT_IN_YET"]),""],["On leave",c(["LEAVE","SICK","PERMISSION"]),""],["Flagged punches",flagged, flagged?"err":""]];
+  $("dayTiles").innerHTML = tiles.map(([t,n,cl])=>`<div class="tile"><div class="n ${cl}">${n}</div><div class="t">${t}</div></div>`).join("");
+  $("dayTable").innerHTML = `<tr><th>Employee</th><th>Status</th><th>Location</th><th>Check-in</th><th>Check-out</th><th>Late</th><th>Early</th><th>Worked</th><th>Flags</th><th>Note</th></tr>` +
+    rows.map((r,i)=>`<tr class="click" data-i="${i}"><td><b>${esc(r.name)}</b><div class="small muted">${esc(r.empId)} · ${esc(r.department)}</div></td>
+      <td>${pill(r.status)}</td><td class="small">${esc(r.location||"")}</td><td>${esc(r.in?.time||"")}</td><td>${esc(r.out?.time||"")}</td><td>${mins(r.lateMin)}</td><td>${mins(r.earlyMin)}</td>
+      <td>${hrs(r.workedMin)}</td><td>${r.flags?`<span class="pill s-bad">${r.flags}</span>`:""}</td><td class="small">${esc(r.note)}</td></tr>`).join("");
+  $("dayTable").querySelectorAll("tr.click").forEach(tr => tr.onclick = () => openDetail(rows[+tr.dataset.i]));
+}
+
+async function runStatus(){
+  try{
+    const r = await gh(`/repos/${S.adminRepo}/actions/workflows/attendance.yml/runs?per_page=1`);
+    if (!r.ok) return;
+    const run = (await r.json()).workflow_runs?.[0];
+    if (run) $("runInfo").textContent = `Last update: ${new Date(run.created_at).toLocaleString("en-GB",{timeZone:TZ})} · ${run.status==="completed"?run.conclusion:run.status}`;
+  }catch(e){}
+}
+async function triggerRun(){
+  const r = await gh(`/repos/${S.adminRepo}/actions/workflows/attendance.yml/dispatches`, {method:"POST", body:JSON.stringify({ref:st.defaultBranch})});
+  if (r.status===204){ toast("Report update started. It takes about 1 minute."); setTimeout(()=>{runStatus();}, 4000); setTimeout(()=>{loadDay();}, 75000); }
+  else toast("Could not start the update (token needs Actions: read & write). Code "+r.status, 6000);
+}
+
+/* detail drawer */
+let dmap = null;
+async function openDetail(r){
+  const P = $("drawerPanel");
+  const ov = (st.overrides.overrides||[]).find(o=>o.empId===r.empId && o.date===r.date);
+  P.innerHTML = `<div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">${esc(r.name)}</h2><button class="btn" id="dClose">Close</button></div>
+    <div class="muted small">${esc(r.empId)} · ${esc(r.department)} · ${esc(r.date)}</div>
+    <p>${pill(r.status)} ${r.lateMin?`<span class="small">late ${r.lateMin} min</span>`:""} ${r.earlyMin?`<span class="small">· left ${r.earlyMin} min early</span>`:""} ${r.workedMin?`<span class="small">· worked ${hrs(r.workedMin)}</span>`:""}</p>
+    ${r.note?`<p class="small">${esc(r.note)}</p>`:""}
+    <div id="dmap"></div>
+    <h3>Punches (${r.punches.length})</h3><div id="dPunches">${r.punches.length?"":"<p class='muted'>No punches this day.</p>"}</div>
+    <h3>Set status for this day</h3>
+    <div class="row"><label>Status<select id="oStatus"><option value="">— Clear (use punches) —</option>${OVERRIDES.map(([v,t])=>`<option value="${v}" ${ov?.status===v?"selected":""}>${t}</option>`).join("")}</select></label>
+      <label>Until (optional)<input type="date" id="oTo" value="${esc(ov?.to||"")}"></label>
+      <label style="flex:1">Note<input id="oNote" value="${esc(ov?.note||"")}"></label>
+      <button class="btn primary" id="oSave">Save</button></div>
+    <p class="small muted">Use this for leave, sick days, field work, or to approve a punch that was rejected (for example GPS was weak inside the building).</p>`;
+  $("drawer").classList.add("open");
+  $("dClose").onclick = () => $("drawer").classList.remove("open");
+  $("oSave").onclick = () => saveOverride(r.empId, r.date, $("oStatus").value, $("oNote").value, $("oTo").value);
+  const box = $("dPunches");
+  r.punches.forEach((p,i) => {
+    const div = document.createElement("div"); div.className="punch";
+    div.innerHTML = `<img id="img${i}" alt="selfie"><div style="flex:1"><div><b>${p.type==="IN"?"Check-in":"Check-out"} ${esc(p.time)}</b>
+      ${p.valid?'<span class="pill s-ok">Valid</span>':'<span class="pill s-bad">Rejected</span>'}</div>
+      <div class="small muted">${p.locationName?`<b>${esc(p.locationName)}</b> · `:""}${p.distance!=null?(p.valid||!(p.reasons||[]).includes("OUTSIDE_AREA")?`${p.distance} m from centre`:`${p.distance} m outside`):""} · GPS ±${esc(p.acc)} m · <a target="_blank" rel="noopener" href="https://www.openstreetmap.org/?mlat=${esc(p.lat)}&mlon=${esc(p.lng)}#map=18/${esc(p.lat)}/${esc(p.lng)}">map</a></div>
+      ${(p.reasonText||[]).map(t=>`<div class="reason">✖ ${esc(t)}</div>`).join("")}
+      ${(p.info||[]).map(t=>`<div class="infol">ℹ ${esc(t)}</div>`).join("")}
+      <div class="infol" id="ver${i}"></div></div>`;
+    box.appendChild(div);
+    if (p.selfie && S.inboxRepo) loadSelfie(p, $("img"+i), $("ver"+i));
+  });
+  setTimeout(()=>drawDetailMap(r), 50);
+}
+async function loadSelfie(p, img, ver){
+  try{
+    const buf = await readRaw(S.inboxRepo, p.selfie, "buffer");
+    if (!buf){ ver.textContent = "Selfie not uploaded yet"; return; }
+    img.src = URL.createObjectURL(new Blob([buf],{type:"image/jpeg"}));
+    img.style.cursor="zoom-in"; img.onclick=()=>{ $("modalBox").innerHTML=`<img src="${img.src}" style="width:100%;border-radius:10px">`; $("modal").classList.add("open"); };
+    const h = hex(await sha256(new Uint8Array(buf)));
+    ver.innerHTML = h===p.selfieSha256 ? '<span class="okc">✓ Photo matches the signed punch</span>' : '<span class="err">✖ Photo does not match the signed punch</span>';
+  }catch(e){ ver.textContent = "Could not load selfie: "+e.message; }
+}
+function addBaseLayers(m, withControl){
+  const street = L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png",
+    {maxZoom:20, subdomains:"abcd", attribution:"© OpenStreetMap contributors © CARTO"});
+  const sat = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+    {maxZoom:19, attribution:"Imagery © Esri, Maxar, Earthstar Geographics"});
+  sat.addTo(m);
+  if (withControl) L.control.layers({"Satellite":sat, "Street map":street}, null, {position:"topright"}).addTo(m);
+}
+function fenceLayer(f, color="#facc15"){
+  if (f.type==="polygon" && (f.polygon||[]).length>=3) return L.polygon(f.polygon,{color,weight:2,fillOpacity:.12});
+  if (f.lat==null) return null;
+  return L.circle([f.lat,f.lng],{radius:f.radius||150,color,weight:2,fillOpacity:.12});
+}
+function drawDetailMap(r){
+  if (dmap){ dmap.remove(); dmap=null; }
+  const locs = companyLocations(st.company);
+  const home = locs.find(l=>l.id===(r.in||r.out||{}).location) || locs[0];
+  dmap = L.map("dmap",{attributionControl:false}).setView([home.lat,home.lng],16);
+  addBaseLayers(dmap, false);
+  locs.forEach(l=>{ const lay=fenceLayer(l, l===home?"#facc15":"#94a3b8"); if (lay) lay.bindTooltip(l.name||"").addTo(dmap); });
+  const b = (fenceLayer(home)||L.circle([home.lat,home.lng],{radius:100})).getBounds();
+  r.punches.forEach(p=>{
+    const ll=[+p.lat,+p.lng]; if (isNaN(ll[0])) return;
+    L.circleMarker(ll,{radius:7,color:p.valid?"#15803d":"#b91c1c",fillOpacity:.9}).bindTooltip(`${p.type} ${p.time}${p.locationName?" · "+p.locationName:""}`).addTo(dmap);
+    b.extend(ll);
+  });
+  dmap.fitBounds(b.pad(0.2));
+}
+$("drawer").onclick = e => { if (e.target.id==="drawer") $("drawer").classList.remove("open"); };
+$("modal").onclick = e => { if (e.target.id==="modal") $("modal").classList.remove("open"); };
+
+async function saveOverride(empId, date, status, note, to){
+  try{
+    await reloadConfig();
+    let list = (st.overrides.overrides||[]).filter(o=>!(o.empId===empId && (o.date===date || o.from===date)));
+    if (status){
+      const o = {empId, status, note, by:"admin", saved:new Date().toISOString()};
+      if (to && to>date){ o.from=date; o.to=to; } else o.date=date;
+      list.push(o);
+    }
+    st.overrides.overrides = list;
+    await writeJSON(S.adminRepo, "config/overrides.json", st.overrides, `Attendance status ${empId} ${date}`);
+    toast("Saved. The report will update in about a minute.");
+    $("drawer").classList.remove("open");
+  }catch(e){ toast(e.message, 6000); }
+}
+
+/* ------------------------------------------------------------------ MONTHLY */
+let monthDoc = null;
+$("monthPick").onchange = loadMonth;
+async function loadMonth(){
+  if (!st.connected) return;
+  const sel = $("monthPick");
+  if (!sel.options.length){
+    const idx = await readRaw(S.adminRepo,"reports/index.json").catch(()=>null); st.index = idx;
+    const months = (idx?.months||[]).slice().reverse();
+    sel.innerHTML = months.map(m=>`<option>${m}</option>`).join("") || `<option value="">No reports yet</option>`;
+  }
+  const m = sel.value; if (!m){ return; }
+  monthDoc = await readRaw(S.adminRepo, `reports/monthly/${m}.json`);
+  if (!monthDoc) return;
+  $("monthInfo").textContent = `${monthDoc.ethiopianRange} · updated ${monthDoc.generated.replace("T"," ").slice(0,16)}`;
+  $("sumTable").innerHTML = `<tr><th>Employee</th><th>Working days</th><th>Present</th><th>On time</th><th>Late</th><th>Late min</th><th>Early</th><th>Early min</th><th>Absent</th><th>Missing punch</th><th>Leave</th><th>Hours</th><th>Flagged</th><th>Attendance</th><th>Days per location</th></tr>` +
+    monthDoc.summary.map(s=>`<tr><td><b>${esc(s.name)}</b><div class="small muted">${esc(s.empId)}</div></td><td>${s.workingDays}</td><td>${s.present}</td><td>${s.onTime}</td><td>${s.late}</td><td>${s.lateMinutes}</td><td>${s.earlyLeave}</td><td>${s.earlyMinutes}</td><td class="${s.absent?'err':''}">${s.absent}</td><td>${s.missingPunch}</td><td>${s.leave}</td><td>${s.workedHours}</td><td class="${s.flaggedPunches?'err':''}">${s.flaggedPunches}</td><td><b>${s.attendancePct==null?"":s.attendancePct+"%"}</b></td><td class="small">${esc(Object.entries(s.locations||{}).map(([k,v])=>`${k} ${v}`).join(", "))}</td></tr>`).join("");
+  const days = monthDoc.days;
+  $("gridTable").innerHTML = `<tr><th class="nm">Employee</th>${days.map(d=>`<th title="${esc(monthDoc.holidays[d]||"")}">${d.slice(8)}<div class="small muted">${new Date(d+"T12:00:00Z").toLocaleDateString("en-GB",{weekday:"short",timeZone:"UTC"}).slice(0,2)}</div></th>`).join("")}</tr>` +
+    monthDoc.summary.map(s=>`<tr><td class="nm">${esc(s.name)}</td>${days.map(d=>{const c=monthDoc.grid[s.empId]?.[d]||""; return `<td class="c-${c.replace("*","s")}">${esc(c)}</td>`;}).join("")}</tr>`).join("");
+  renderOverrides();
+}
+function renderOverrides(){
+  const names = Object.fromEntries((st.employees.employees||[]).map(e=>[e.id,e.name]));
+  const list = (st.overrides.overrides||[]).slice().sort((a,b)=>(b.date||b.from).localeCompare(a.date||a.from));
+  $("ovTable").innerHTML = `<tr><th>Date</th><th>Employee</th><th>Status</th><th>Note</th><th></th></tr>` + (list.length ? list.map((o,i)=>`<tr><td>${esc(o.date||(o.from+" → "+o.to))}</td><td>${esc(names[o.empId]||o.empId)}</td><td>${pill(o.status)}</td><td>${esc(o.note)}</td><td><button class="btn small danger" data-i="${i}">Remove</button></td></tr>`).join("") : `<tr><td colspan="5" class="muted">None. Open a day in the Daily tab to record leave or approve a punch.</td></tr>`);
+  $("ovTable").querySelectorAll("button").forEach(b=>b.onclick=async()=>{ const o=list[+b.dataset.i]; await saveOverride(o.empId, o.date||o.from, "", "", ""); renderOverrides(); });
+}
+async function download(ext){
+  const m = $("monthPick").value; if (!m) return;
+  const blob = await readRaw(S.adminRepo, `reports/monthly/${m}.${ext}`, "blob");
+  if (!blob){ toast("File not found"); return; }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `attendance-${m}.${ext}`; a.click();
+}
+$("dlXlsx").onclick = () => download("xlsx");
+$("dlCsv").onclick = () => download("csv");
+
+/* ------------------------------------------------------------------ EMPLOYEES */
+$("eJoined").value = todayAddis();
+$("eAdd").onclick = async () => {
+  const name = $("eName").value.trim(); if (!name){ toast("Enter a name"); return; }
+  try{
+    await reloadConfig();
+    const list = st.employees.employees;
+    const n = list.reduce((m,e)=>Math.max(m, parseInt(String(e.id).replace(/\D/g,""))||0), 0) + 1;
+    const emp = { id:"EMP"+String(n).padStart(3,"0"), name, department:$("eDept").value.trim(), phone:$("ePhone").value.trim(),
+                  active:true, deviceId:"", joined:$("eJoined").value || todayAddis() };
+    list.push(emp);
+    await writeJSON(S.adminRepo, "config/employees.json", st.employees, `Add employee ${emp.id} ${name}`);
+    $("eName").value = $("eDept").value = $("ePhone").value = "";
+    renderEmployees(); showEnroll(emp);
+  }catch(e){ toast(e.message, 6000); }
+};
+function renderEmployees(){
+  if (!st.connected) return;
+  const list = st.employees.employees || [];
+  $("empTable").innerHTML = `<tr><th>ID</th><th>Name</th><th>Department</th><th>Phone</th><th>Start date</th><th>Locations</th><th>Registered phone</th><th>Status</th><th></th></tr>` +
+    (list.length ? list.map((e,i)=>`<tr><td class="mono">${esc(e.id)}</td><td><b>${esc(e.name)}</b></td><td>${esc(e.department)}</td><td>${esc(e.phone)}</td><td>${esc(e.joined)}</td><td class="small">${esc(locNames(e))}</td>
+      <td class="small">${e.deviceId?(e.deviceId.startsWith("web-")?`iPhone app <span class="mono muted">${esc(e.deviceId.slice(4,10))}</span>`:`Android <span class="mono muted">${esc(e.deviceId.slice(0,6))}</span>`):'<span class="muted">bound at first check-in</span>'}</td>
+      <td>${e.active!==false?'<span class="pill s-ok">Active</span>':'<span class="pill s-grey">Inactive</span>'}</td>
+      <td style="white-space:nowrap"><button class="btn small" data-a="qr" data-i="${i}">Enroll phone</button>
+        <button class="btn small" data-a="edit" data-i="${i}">Edit</button>
+        ${e.deviceId?`<button class="btn small" data-a="reset" data-i="${i}">Reset phone</button>`:""}
+        <button class="btn small ${e.active!==false?"danger":""}" data-a="toggle" data-i="${i}">${e.active!==false?"Deactivate":"Activate"}</button></td></tr>`).join("")
+      : `<tr><td colspan="9" class="muted">No employees yet. Add the first one above.</td></tr>`);
+  $("empTable").querySelectorAll("button").forEach(b=>b.onclick=()=>empAction(b.dataset.a, list[+b.dataset.i]));
+}
+async function empAction(a, e){
+  if (a==="qr") return showEnroll(e);
+  if (a==="edit") return editEmployee(e);
+  const msg = a==="reset" ? `Reset ${e.name}'s phone? The next phone that checks in will be registered.` :
+    e.active!==false ? `Deactivate ${e.name}? Their app will stop being accepted.` : `Activate ${e.name}?`;
+  if (!confirm(msg)) return;
+  try{
+    await reloadConfig();
+    const t = st.employees.employees.find(x=>x.id===e.id);
+    if (a==="reset"){ t.deviceId=""; delete t.deviceBoundAt; }
+    if (a==="toggle"){ t.active = t.active===false; if (!t.active) t.leftOn = todayAddis(); else delete t.leftOn; }
+    await writeJSON(S.adminRepo, "config/employees.json", st.employees, `${a} ${e.id}`);
+    renderEmployees(); toast("Saved");
+  }catch(err){ toast(err.message, 6000); }
+}
+function locNames(e){
+  const locs = companyLocations(st.company);
+  if (!e.locations || !e.locations.length) return locs.length>1 ? "All locations" : (locs[0]?.name||"");
+  return e.locations.map(id=>(locs.find(l=>l.id===id)||{name:"(deleted)"}).name).join(", ");
+}
+function editEmployee(e){
+  $("modalBox").innerHTML = `<h2 style="margin-top:0">Edit ${esc(e.id)}</h2>
+    <label>Name<input id="xName" value="${esc(e.name)}"></label><br>
+    <label>Department<input id="xDept" value="${esc(e.department)}"></label><br>
+    <label>Phone<input id="xPhone" value="${esc(e.phone)}"></label><br>
+    <label>Start date<input type="date" id="xJoined" value="${esc(e.joined)}"></label><br>
+    <div class="small" style="font-weight:600;color:var(--muted);margin-bottom:4px">Allowed locations</div>
+    <label style="flex-direction:row;align-items:center;gap:8px;color:var(--ink)"><input type="checkbox" id="xAll" ${!(e.locations&&e.locations.length)?"checked":""}> All locations</label>
+    <div id="xLocs" style="margin:6px 0 12px 4px">${companyLocations(st.company).map(l=>`<label style="flex-direction:row;align-items:center;gap:8px;color:var(--ink);margin:4px 0"><input type="checkbox" class="xLoc" value="${esc(l.id)}" ${(e.locations||[]).includes(l.id)?"checked":""}> ${esc(l.name)}</label>`).join("")}</div>
+    <button class="btn primary" id="xSave">Save</button> <button class="btn" id="xCancel">Cancel</button>`;
+  $("modal").classList.add("open");
+  $("xCancel").onclick = () => $("modal").classList.remove("open");
+  document.querySelectorAll(".xLoc").forEach(x=>x.onchange=()=>{ if (x.checked) $("xAll").checked=false; });
+  $("xAll").onchange = () => { if ($("xAll").checked) document.querySelectorAll(".xLoc").forEach(x=>x.checked=false); };
+  $("xSave").onclick = async () => {
+    try{
+      await reloadConfig();
+      const t = st.employees.employees.find(x=>x.id===e.id);
+      Object.assign(t, {name:$("xName").value.trim(), department:$("xDept").value.trim(), phone:$("xPhone").value.trim(), joined:$("xJoined").value});
+      const picked = [...document.querySelectorAll(".xLoc:checked")].map(x=>x.value);
+      if ($("xAll").checked || !picked.length) delete t.locations; else t.locations = picked;
+      await writeJSON(S.adminRepo, "config/employees.json", st.employees, `Edit ${e.id}`);
+      $("modal").classList.remove("open"); renderEmployees(); toast("Saved");
+    }catch(err){ toast(err.message, 6000); }
+  };
+}
+function webUrl(){ return S.webUrl || "https://addiserp.github.io/addis-gps-attendance-web/"; }
+async function showEnroll(e){
+  if (!S.master || !S.empToken || !S.inboxRepo){ toast("Set the inbox repo, employee upload token and master key in Settings first.", 6000); showTab("settings"); return; }
+  const key = await hmacHex(S.master, e.id);
+  const payload = { v:1, inbox:S.inboxRepo, token:S.empToken, empId:e.id, name:e.name, key, company:st.company.name||"" };
+  const code = "ATT1:" + utf8ToB64(JSON.stringify(payload));
+  $("modalBox").innerHTML = `<h2 style="margin-top:0">Enroll ${esc(e.name)} (${esc(e.id)})</h2>
+    <ol class="small"><li><b>Android:</b> install the Attendance APK. <b>iPhone:</b> scan the small install QR with the iPhone Camera app, open the link in Safari, then Share → <b>Add to Home Screen</b>, and open Attendance from the Home Screen.</li>
+      <li>In the app tap <b>Scan enrollment QR</b> and scan the big code (or copy the text and paste it in the app).</li></ol>
+    <div style="display:flex;gap:18px;justify-content:center;align-items:flex-end;flex-wrap:wrap;margin:12px 0">
+      <div style="text-align:center"><div id="qr"></div><div class="small"><b>Enrollment code</b> (scan inside the app)</div></div>
+      <div style="text-align:center"><div id="qrWeb"></div><div class="small">iPhone install link<br><a href="${esc(webUrl())}" target="_blank" rel="noopener">${esc(webUrl().replace(/^https:\/\//,""))}</a></div></div>
+    </div>
+    <textarea readonly id="enrollCode" style="width:100%;height:80px" class="mono">${esc(code)}</textarea>
+    <p class="small err">This code is the employee's personal key. Show it only to them and don't post it in groups.</p>
+    <button class="btn" id="copyCode">Copy text</button> <button class="btn primary" id="mClose">Done</button>`;
+  $("modal").classList.add("open");
+  new QRCode($("qr"), {text:code, width:280, height:280, correctLevel:QRCode.CorrectLevel.M});
+  new QRCode($("qrWeb"), {text:webUrl(), width:130, height:130, correctLevel:QRCode.CorrectLevel.M});
+  $("copyCode").onclick = () => { navigator.clipboard?.writeText(code); toast("Copied"); };
+  $("mClose").onclick = () => $("modal").classList.remove("open");
+}
+
+/* ------------------------------------------------------------------ COMPANY & LOCATIONS */
+let map=null, layers=[], polyPts=[], locIdx=0;
+const newId = () => "loc" + Date.now().toString(36);
+function companyLocations(c){
+  if (!Array.isArray(c.locations) || !c.locations.length){
+    const g = c.geofence || {type:"circle", lat:9.0108, lng:38.7613, radius:150, polygon:[]};
+    c.locations = [{ id:"main", name:c.name && c.name!=="My Company" ? c.name : "Main office", type:g.type||"circle",
+                     lat:g.lat, lng:g.lng, radius:g.radius||150, polygon:g.polygon||[] }];
+  }
+  return c.locations;
+}
+const curLoc = () => st.company.locations[locIdx];
+function renderCompany(){
+  if (!st.connected) return;
+  const c = st.company; companyLocations(c);
+  if (locIdx >= c.locations.length) locIdx = 0;
+  $("cName").value=c.name||""; $("cAcc").value=c.maxAccuracy??50; $("cGrace").value=c.graceMinutes??10; $("cOpen").value=c.checkInOpensMinutes??90;
+  $("cClose").value=c.checkOutClosesMinutes??240; $("cDrift").value=c.maxClockDriftMinutes??10; $("cStart").value=c.reportsStartDate||todayAddis();
+  $("cSelfie").checked = c.requireSelfie!==false;
+  const sc = c.schedule || {};
+  $("schedTable").innerHTML = `<tr><th>Day</th><th>Working</th><th>Start</th><th>End</th></tr>` + DAYS.map((d,i)=>{ const s=sc[i]||{on:i<5,start:"08:00",end:"17:00"};
+    return `<tr><td>${d.slice(0,3)}</td><td><input type="checkbox" id="sOn${i}" ${s.on?"checked":""}></td><td><input type="time" id="sStart${i}" value="${s.start}"></td><td><input type="time" id="sEnd${i}" value="${s.end}"></td></tr>`; }).join("");
+  if (!map){
+    map = L.map("map", {tap:true}).setView([curLoc().lat, curLoc().lng], 17);
+    addBaseLayers(map, true);
+    map.on("click", ev => {
+      const l = curLoc();
+      if (l.type==="circle"){ l.lat=+ev.latlng.lat.toFixed(7); l.lng=+ev.latlng.lng.toFixed(7); }
+      else { polyPts.push([+ev.latlng.lat.toFixed(7), +ev.latlng.lng.toFixed(7)]); l.polygon = polyPts.map(p=>[...p]); }
+      drawFence(); renderLocList();
+    });
+  }
+  selectLoc(locIdx);
+}
+function renderLocList(){
+  const locs = st.company.locations;
+  $("locList").innerHTML = locs.map((l,i)=>`<button class="loc ${i===locIdx?"on":""}" data-i="${i}"><b>${esc(l.name||"Unnamed")}</b>
+    <span class="small muted">${l.type==="polygon"?`${(l.polygon||[]).length} boundary points`:`circle ${l.radius} m`}${(l.type!=="polygon" && l.radius>1000)?' <span class="err">· very large</span>':""}</span></button>`).join("");
+  $("locList").querySelectorAll("button").forEach(b=>b.onclick=()=>selectLoc(+b.dataset.i));
+}
+function selectLoc(i){
+  locIdx = i; const l = curLoc();
+  $("locTitle").textContent = `Location ${i+1}: ${l.name||""}`;
+  $("lName").value = l.name||""; $("cType").value = l.type||"circle"; $("cRadius").value = l.radius||150;
+  polyPts = (l.polygon||[]).map(p=>[...p]); $("lResults").innerHTML="";
+  $("locDel").disabled = st.company.locations.length<=1;
+  renderLocList(); drawFence(true);
+  setTimeout(()=>map.invalidateSize(), 60);
+}
+function drawFence(fit){
+  layers.forEach(x=>map.removeLayer(x)); layers=[];
+  st.company.locations.forEach((l,i)=>{
+    if (i===locIdx) return;
+    const lay = fenceLayer(l, "#94a3b8"); if (lay){ lay.bindTooltip(l.name||"").addTo(map); layers.push(lay); }
+  });
+  const l = curLoc();
+  if (l.type==="circle"){
+    layers.push(L.circle([l.lat,l.lng],{radius:+$("cRadius").value||150,color:"#facc15",weight:3,fillOpacity:.15}).addTo(map));
+    layers.push(L.marker([l.lat,l.lng]).addTo(map));
+    $("mapHelp").textContent = "Tap or click the map to move the centre of this location. Make the circle cover the whole compound plus a small margin (usually 50–200 m).";
+    $("cCoords").textContent = `Centre: ${l.lat}, ${l.lng} · radius ${$("cRadius").value} m`;
+    if (fit) map.setView([l.lat,l.lng], Math.max(map.getZoom(), 17));
+  } else {
+    if (polyPts.length>=2) layers.push(L.polygon(polyPts,{color:"#facc15",weight:3,fillOpacity:.15}).addTo(map));
+    polyPts.forEach(p=>layers.push(L.circleMarker(p,{radius:5,color:"#ca8a04"}).addTo(map)));
+    $("mapHelp").textContent = "Tap or click around the edge of the compound to draw the boundary point by point (at least 3 points). Use “Clear boundary” to start again.";
+    $("cCoords").textContent = `${polyPts.length} boundary points`;
+    if (fit && polyPts.length) map.fitBounds(L.latLngBounds(polyPts).pad(0.4));
+  }
+}
+function moveTo(lat, lng, zoom=18){
+  const l = curLoc();
+  l.lat=+(+lat).toFixed(7); l.lng=+(+lng).toFixed(7);
+  if (l.type==="polygon" && !polyPts.length) { /* keep drawing mode; centre map only */ }
+  map.setView([l.lat,l.lng], zoom); drawFence(); renderLocList();
+}
+$("lName").oninput = () => { curLoc().name = $("lName").value; $("locTitle").textContent = `Location ${locIdx+1}: ${curLoc().name}`; renderLocList(); };
+$("cType").onchange = () => { curLoc().type = $("cType").value; drawFence(true); renderLocList(); };
+$("cRadius").oninput = () => { curLoc().radius = +$("cRadius").value||150; drawFence(); renderLocList(); };
+$("cClearPoly").onclick = () => { polyPts=[]; curLoc().polygon=[]; drawFence(); renderLocList(); };
+$("locAdd").onclick = () => {
+  const c = map ? map.getCenter() : {lat:9.0108, lng:38.7613};
+  st.company.locations.push({id:newId(), name:`Branch ${st.company.locations.length+1}`, type:"circle", lat:+c.lat.toFixed(7), lng:+c.lng.toFixed(7), radius:150, polygon:[]});
+  selectLoc(st.company.locations.length-1);
+  $("lName").focus(); $("lName").select();
+  toast("New location added. Set its name and place, then press Save.");
+};
+$("locDel").onclick = () => {
+  if (st.company.locations.length<=1) return;
+  if (!confirm(`Delete location “${curLoc().name}”? Press Save afterwards to apply.`)) return;
+  st.company.locations.splice(locIdx,1); selectLoc(0);
+};
+
+/* my location: needs https and permission */
+$("cHere").onclick = () => {
+  if (!window.isSecureContext){
+    showHelp("Open the admin page from its web address",
+      `Your browser only shares location with pages opened from an https:// address, not from a downloaded file.<br><br>Open <a href="${esc(ADMIN_URL)}" target="_blank" rel="noopener">${esc(ADMIN_URL)}</a> on this phone instead.`);
+    return;
+  }
+  if (!navigator.geolocation){ toast("This browser has no location"); return; }
+  toast("Finding your location… stay still", 20000);
+  let best=null, done=false;
+  const finish = () => { if (done) return; done=true; navigator.geolocation.clearWatch(w); clearTimeout(tm);
+    if (best){ moveTo(best.coords.latitude, best.coords.longitude); toast(`Location set (accuracy ±${Math.round(best.coords.accuracy)} m). Check the pin on the map, then Save.`, 6000); } };
+  const w = navigator.geolocation.watchPosition(p=>{
+    if (!best || p.coords.accuracy < best.coords.accuracy) best=p;
+    toast(`Finding your location… ±${Math.round(best.coords.accuracy)} m`, 20000);
+    if (best.coords.accuracy <= 20) finish();
+  }, e=>{
+    done=true; navigator.geolocation.clearWatch(w); clearTimeout(tm); $("toast").style.display="none";
+    if (e.code===1) showHelp("Location is blocked for this page",
+      `<b>Android (Chrome):</b> tap the icon left of the web address → <b>Permissions</b> (or Site settings) → <b>Location → Allow</b>, then reload the page.<br><br>
+       Also check that phone location is on: pull down the quick settings and turn on <b>Location</b>.<br><br>
+       <b>iPhone (Safari):</b> Settings → Privacy &amp; Security → Location Services → Safari Websites → <b>While Using</b>, Precise Location on.<br><br>
+       You can also search the place or paste coordinates instead.`);
+    else toast("Location not available: "+e.message+". Try outside or near a window, or search the place instead.", 7000);
+  }, {enableHighAccuracy:true, maximumAge:0, timeout:20000});
+  const tm = setTimeout(finish, 20000);
+};
+function showHelp(title, html){
+  $("modalBox").innerHTML = `<h2 style="margin-top:0">${esc(title)}</h2><p>${html}</p><button class="btn primary" id="hOk">OK</button>`;
+  $("modal").classList.add("open"); $("hOk").onclick = () => $("modal").classList.remove("open");
+}
+
+/* place search (OpenStreetMap Nominatim) */
+async function searchPlace(){
+  const q = $("lSearch").value.trim(); if (!q) return;
+  $("lResults").innerHTML = '<span class="muted">Searching…</span>';
+  try{
+    const r = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&countrycodes=et&accept-language=en&q=${encodeURIComponent(q)}`);
+    const list = r.ok ? await r.json() : [];
+    if (!list.length){ $("lResults").innerHTML = '<span class="muted">No place found. Try a nearby landmark, or paste coordinates.</span>'; return; }
+    $("lResults").innerHTML = list.map((p,i)=>`<button class="res" data-i="${i}">${esc(p.display_name)}</button>`).join("");
+    $("lResults").querySelectorAll("button").forEach(b=>b.onclick=()=>{ const p=list[+b.dataset.i]; moveTo(p.lat, p.lon, 18); $("lResults").innerHTML='<span class="okc">Moved there. Tap the map to fine-tune the exact spot.</span>'; });
+  }catch(e){ $("lResults").innerHTML = '<span class="err">Search not available right now. Paste coordinates instead.</span>'; }
+}
+$("lSearchBtn").onclick = searchPlace;
+$("lSearch").onkeydown = e => { if (e.key==="Enter") searchPlace(); };
+
+/* paste coordinates or a Google Maps link */
+function parseCoords(t){
+  t = decodeURIComponent((t||"").trim());
+  const pats = [/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/, /@(-?\d+\.\d+),\s*(-?\d+\.\d+)/, /[?&](?:q|query|ll|destination|center)=(-?\d+\.\d+),\s*(-?\d+\.\d+)/, /^\s*(-?\d{1,2}\.\d+)\s*[, ]\s*(-?\d{1,3}\.\d+)\s*$/];
+  for (const re of pats){ const m=t.match(re); if (m){ const lat=+m[1], lng=+m[2]; if (Math.abs(lat)<=90 && Math.abs(lng)<=180) return [lat,lng]; } }
+  return null;
+}
+$("lPasteBtn").onclick = () => {
+  const v = $("lPaste").value, c = parseCoords(v);
+  if (c){ moveTo(c[0], c[1], 18); toast("Moved there. Tap the map to fine-tune, then Save."); return; }
+  if (/goo\.gl|maps\.app/.test(v)) showHelp("Short Google Maps link", "Short links can't be read here. In Google Maps, long-press the exact spot: the coordinates (like <b>9.01081, 38.76131</b>) appear at the top or bottom. Copy them and paste them here.");
+  else toast("No coordinates found. Paste like: 9.0108, 38.7613");
+};
+
+$("cSave").onclick = async () => {
+  const c = st.company; const locs = companyLocations(c);
+  for (const l of locs){
+    if (!(l.name||"").trim()){ toast("Every location needs a name"); return; }
+    if (l.type==="polygon" && (l.polygon||[]).length<3){ toast(`${l.name}: draw at least 3 boundary points`); return; }
+    if (l.type==="polygon"){ l.lat=+(l.polygon.reduce((a,p)=>a+p[0],0)/l.polygon.length).toFixed(7); l.lng=+(l.polygon.reduce((a,p)=>a+p[1],0)/l.polygon.length).toFixed(7); }
+    else l.polygon = [];
+    l.radius = +l.radius||150; l.name = l.name.trim();
+  }
+  const big = locs.filter(l=>l.type!=="polygon" && l.radius>1000);
+  if (big.length && !confirm(`${big.map(l=>`${l.name}: ${l.radius} m`).join(", ")}\n\nThis radius is very large: people far from the office would count as present. Save anyway?`)) return;
+  const sched = {}; DAYS.forEach((d,i)=>{ sched[i] = {on:$("sOn"+i).checked, start:$("sStart"+i).value||"08:00", end:$("sEnd"+i).value||"17:00"}; });
+  for (const i in sched) if (sched[i].on && sched[i].end <= sched[i].start){ toast(`${DAYS[i]}: end must be after start`); return; }
+  const first = locs[0];
+  Object.assign(c, { name:$("cName").value.trim()||"My Company", timezone:TZ, locations:locs,
+    geofence:{ type:first.type, lat:first.lat, lng:first.lng, radius:first.radius, polygon:first.polygon },
+    maxAccuracy:+$("cAcc").value||50, requireSelfie:$("cSelfie").checked, graceMinutes:+$("cGrace").value||0,
+    checkInOpensMinutes:+$("cOpen").value||90, checkOutClosesMinutes:+$("cClose").value||240, maxClockDriftMinutes:+$("cDrift").value||10,
+    reportsStartDate:$("cStart").value||todayAddis(), schedule:sched });
+  $("cMsg").textContent = "Saving…";
+  try{
+    await writeJSON(S.adminRepo, "config/company.json", c, "Update company, locations and time rules");
+    const pub = { name:c.name, timezone:c.timezone, locations:c.locations, geofence:c.geofence, maxAccuracy:c.maxAccuracy, requireSelfie:c.requireSelfie,
+                  graceMinutes:c.graceMinutes, checkInOpensMinutes:c.checkInOpensMinutes, checkOutClosesMinutes:c.checkOutClosesMinutes, schedule:c.schedule };
+    if (S.inboxRepo) await writeJSON(S.inboxRepo, "public/company.json", pub, "Update company settings for phones");
+    $("cMsg").innerHTML = '<span class="okc">Saved. Phones get the new locations when the app opens or the employee taps Refresh.</span>';
+    $("hdrName").textContent = c.name + " · Attendance";
+    renderLocList();
+  }catch(e){ $("cMsg").innerHTML = `<span class="err">${esc(e.message)}</span>`; }
+};
+
+/* ------------------------------------------------------------------ HOLIDAYS */
+async function renderHolidays(){
+  if (!st.connected) return;
+  const sel=$("hYear");
+  if (!sel.options.length){
+    const y=+todayAddis().slice(0,4); const years=[...new Set([y-1,y,y+1,...(st.index?.holidayYears||[])])].sort();
+    sel.innerHTML = years.map(v=>`<option ${v===y?"selected":""}>${v}</option>`).join(""); sel.onchange=renderHolidays;
+  }
+  const yr = sel.value;
+  const list = await readRaw(S.adminRepo, `reports/holidays/${yr}.json`).catch(()=>null);
+  const removed = st.extra.removed||[];
+  $("hTable").innerHTML = `<tr><th>Date</th><th>Day</th><th>Ethiopian date</th><th>Holiday</th><th></th></tr>` + (list&&list.length ? list.map(h=>`<tr><td>${h.date}</td>
+    <td>${new Date(h.date+"T12:00:00Z").toLocaleDateString("en-GB",{weekday:"long",timeZone:"UTC"})}</td><td>${esc(h.ethiopian)}</td>
+    <td>${esc(h.name)} ${h.tentative?'<span class="pill s-warn">tentative</span>':""}</td><td><button class="btn small danger" data-d="${h.date}">Not a holiday</button></td></tr>`).join("")
+    : `<tr><td colspan="5" class="muted">No list for ${yr} yet. It appears after the next report run.</td></tr>`) +
+    (removed.filter(d=>d.startsWith(yr)).map(d=>`<tr><td>${d}</td><td colspan="3" class="muted">Removed by admin</td><td><button class="btn small" data-r="${d}">Restore</button></td></tr>`).join(""));
+  $("hTable").querySelectorAll("button[data-d]").forEach(b=>b.onclick=()=>saveExtra(x=>{ x.removed=[...new Set([...(x.removed||[]), b.dataset.d])]; }));
+  $("hTable").querySelectorAll("button[data-r]").forEach(b=>b.onclick=()=>saveExtra(x=>{ x.removed=(x.removed||[]).filter(d=>d!==b.dataset.r); }));
+  const ex = (st.extra.holidays||[]).slice().sort((a,b)=>a.date.localeCompare(b.date));
+  $("hExtra").innerHTML = `<tr><th>Date</th><th>Name</th><th>Status</th><th></th></tr>` + (ex.length ? ex.map((h,i)=>`<tr><td>${h.date}</td><td>${esc(h.name)}</td>
+    <td>${h.tentative?'<span class="pill s-warn">tentative</span>':'<span class="pill s-ok">confirmed</span>'}</td>
+    <td style="white-space:nowrap">${h.tentative?`<button class="btn small" data-c="${i}">Confirm</button>`:""} <button class="btn small" data-m="${i}">Change date</button> <button class="btn small danger" data-x="${i}">Delete</button></td></tr>`).join("")
+    : `<tr><td colspan="4" class="muted">None</td></tr>`);
+  const sameEntry = (a,h) => a.date===h.date && a.name===h.name;
+  $("hExtra").querySelectorAll("button[data-c]").forEach(b=>b.onclick=()=>{ const h=ex[+b.dataset.c]; saveExtra(x=>{ x.holidays.forEach(a=>{ if(sameEntry(a,h)) a.tentative=false; }); }); });
+  $("hExtra").querySelectorAll("button[data-x]").forEach(b=>b.onclick=()=>{ const h=ex[+b.dataset.x]; saveExtra(x=>{ x.holidays=x.holidays.filter(a=>!sameEntry(a,h)); }); });
+  $("hExtra").querySelectorAll("button[data-m]").forEach(b=>b.onclick=()=>{ const h=ex[+b.dataset.m]; const nd=prompt(`New date for ${h.name} (YYYY-MM-DD)`, h.date);
+    if (nd && /^\d{4}-\d{2}-\d{2}$/.test(nd)) saveExtra(x=>{ x.holidays.forEach(a=>{ if(sameEntry(a,h)){ a.date=nd; a.tentative=false; } }); }); });
+}
+async function saveExtra(mutate){
+  try{
+    await reloadConfig(); st.extra.holidays = st.extra.holidays||[]; mutate(st.extra);
+    await writeJSON(S.adminRepo, "config/holidays_extra.json", st.extra, "Update holidays");
+    toast("Saved. Reports and the holiday list update in about a minute."); renderHolidays();
+  }catch(e){ toast(e.message, 6000); }
+}
+$("hAdd").onclick = () => { const d=$("hDate").value, n=$("hName").value.trim(); if(!d||!n){ toast("Enter date and name"); return; }
+  saveExtra(x=>{ x.holidays.push({date:d, name:n, tentative:$("hTent").checked, source:"admin"}); }); $("hName").value=""; };
+
+/* ------------------------------------------------------------------ SETTINGS */
+function renderSettings(){
+  $("adminLink").href = ADMIN_URL; $("adminLink").textContent = ADMIN_URL;
+  $("sAdmin").value=S.adminRepo||""; $("sInbox").value=S.inboxRepo||""; $("sToken").value=S.token||"";
+  $("sEmpToken").value=S.empToken||""; $("sMaster").value=S.master||"";
+  const ok = (b,t) => `<li>${b?"✅":"⬜"} ${t}</li>`;
+  $("checklist").innerHTML = [
+    ok(!!S.adminRepo, "Create a <b>private</b> repo <code>addis-gps-attendance</code> and upload this project to it."),
+    ok(!!S.inboxRepo, "Create a second <b>private</b> repo <code>addis-gps-attendance-inbox</code> (empty, with a README)."),
+    ok(!!S.token, "Create an <b>admin token</b> (fine-grained, both repos: Contents read &amp; write, Actions read &amp; write)."),
+    ok(!!S.empToken, "Create an <b>employee upload token</b> (fine-grained, inbox repo only: Contents read &amp; write)."),
+    ok(!!S.master, "Generate the <b>master key</b> here and save it as the Actions secret <code>MASTER_KEY</code> in addis-gps-attendance."),
+    "<li>In addis-gps-attendance add the Actions secret <code>INBOX_TOKEN</code> (inbox: Contents read) and the variable <code>INBOX_REPO</code> = addiserp/addis-gps-attendance-inbox.</li>",
+    "<li>Set the company area and time rules, then add employees and enroll their phones.</li>",
+  ].join("");
+}
+$("sShow").onclick = () => ["sToken","sEmpToken","sMaster"].forEach(id=>$(id).type = $(id).type==="password"?"text":"password");
+$("sGen").onclick = () => {
+  if (S.master && !confirm("Replace the master key? Every phone already enrolled must be enrolled again.")) return;
+  const b = new Uint8Array(32); crypto.getRandomValues(b); $("sMaster").value = hex(b); $("sMaster").type="text";
+  toast("New key generated. Save, then copy it into the MASTER_KEY secret.", 6000);
+};
+$("sSave").onclick = async () => {
+  const repoName = v => v.trim().replace(/^https?:\/\/github\.com\//i,"").replace(/\.git$/i,"").replace(/^\/+|\/+$/g,"");
+  S = { adminRepo:repoName($("sAdmin").value), inboxRepo:repoName($("sInbox").value),
+        token:$("sToken").value.trim(), empToken:$("sEmpToken").value.trim(), master:$("sMaster").value.trim() };
+  localStorage.setItem("att_settings", JSON.stringify(S));
+  $("sMsg").textContent = "Connecting…";
+  if (await connect()){
+    let msg = "Connected to "+S.adminRepo;
+    if (S.inboxRepo){ const r = await gh(`/repos/${S.inboxRepo}`); msg += r.ok ? " and "+S.inboxRepo : ` · inbox repo error ${r.status}`; }
+    $("sMsg").innerHTML = `<span class="okc">${esc(msg)}</span>`; renderSettings();
+  } else $("sMsg").innerHTML = '<span class="err">Could not connect. Check the repo name and token.</span>';
+};
+
+(async () => { renderSettings(); if (await connect()) { showTab("today"); } })();
+</script>
+</body>
+</html>
