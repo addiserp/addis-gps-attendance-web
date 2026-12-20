@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" defer></script>
 <style>
 :root{--bg:#f4f6f9;--card:#fff;--ink:#1d2433;--muted:#6b7385;--line:#e3e7ee;--brand:#14532d;--brand2:#166534;--accent:#ca8a04;
 --ok:#15803d;--okbg:#dcfce7;--warn:#a16207;--warnbg:#fef3c7;--bad:#b91c1c;--badbg:#fee2e2;--info:#1d4ed8;--infobg:#dbeafe;--grey:#475569;--greybg:#e2e8f0}
@@ -60,7 +61,8 @@ code,.mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px}
 .loc.on{border-color:#ca8a04;box-shadow:0 0 0 2px #fde68a}
 .results{display:flex;flex-direction:column;gap:6px;margin-top:8px}
 .res{text-align:left;border:1px solid var(--line);background:#fff;border-radius:8px;padding:8px 10px;font:inherit;font-size:13px;cursor:pointer}
-@media (max-width:640px){ main{padding:12px} header nav{margin-left:0} #map{height:320px} .row > label{min-width:0} }.hidden{display:none!important}
+@media (max-width:640px){ main{padding:12px} header nav{margin-left:0} #map{height:320px} .row > label{min-width:0}
+  .row > label[style*="flex:1"]{flex-basis:100% !important} #tab-settings .row > .btn{flex:1} .tbl{max-height:none} }.hidden{display:none!important}
 </style>
 </head>
 <body>
@@ -69,6 +71,7 @@ code,.mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px}
   <nav id="nav">
     <button data-tab="today" class="on">Daily</button>
     <button data-tab="reports">Monthly reports</button>
+    <button data-tab="range">Date range</button>
     <button data-tab="employees">Employees</button>
     <button data-tab="company">Company &amp; rules</button>
     <button data-tab="holidays">Holidays</button>
@@ -109,6 +112,34 @@ code,.mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px}
     <div class="small muted" style="margin-bottom:8px">P present · L late · E early leave · LE both · A absent · MI/MO missing check-in/out · H holiday · LV/S/PM leave/sick/permission · F field work · P* approved by admin</div>
     <div class="tbl"><table class="grid" id="gridTable"></table></div></div>
   <div class="card"><h2>Leave &amp; corrections</h2><div class="tbl"><table id="ovTable"></table></div></div>
+</section>
+
+<!-- DATE RANGE -->
+<section id="tab-range" class="hidden">
+  <div class="card">
+    <h2>Report for any dates</h2>
+    <div class="row">
+      <label>From<input type="date" id="rFrom"></label>
+      <label>To<input type="date" id="rTo"></label>
+      <label style="flex:1;min-width:180px">Employee<select id="rEmp"></select></label>
+      <label style="flex:1;min-width:160px">Location<select id="rLoc"></select></label>
+      <button class="btn primary" id="rShow">Show report</button>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <button class="btn small" data-q="today">Today</button>
+      <button class="btn small" data-q="tw">This week</button>
+      <button class="btn small" data-q="lw">Last week</button>
+      <button class="btn small" data-q="tm">This month</button>
+      <button class="btn small" data-q="lm">Last month</button>
+      <div style="flex:1"></div>
+      <button class="btn" id="rXlsx" disabled>Download Excel</button>
+      <button class="btn" id="rCsv" disabled>Download CSV</button>
+    </div>
+    <div class="small muted" id="rInfo" style="margin-top:8px"></div>
+  </div>
+  <div class="tiles" id="rTiles"></div>
+  <div class="card"><h2>Summary</h2><div class="tbl"><table id="rSum"></table></div></div>
+  <div class="card"><h2>Day by day</h2><div class="small muted" style="margin-bottom:8px">Tap a row to see punches, selfies and the map.</div><div class="tbl"><table id="rDetail"></table></div></div>
 </section>
 
 <!-- EMPLOYEES -->
@@ -333,6 +364,7 @@ function showTab(t){
   document.querySelectorAll("main > section").forEach(s=>s.classList.toggle("hidden", s.id!=="tab-"+t));
   if (t==="company") renderCompany();
   if (t==="reports") loadMonth();
+  if (t==="range") initRange();
   if (t==="holidays") renderHolidays();
   if (t==="employees") renderEmployees();
   if (t==="settings") renderSettings();
@@ -540,6 +572,115 @@ async function download(ext){
 }
 $("dlXlsx").onclick = () => download("xlsx");
 $("dlCsv").onclick = () => download("csv");
+
+/* ------------------------------------------------------------------ DATE RANGE */
+const PRESENT_LIKE = ["PRESENT","LATE","EARLY_LEAVE","LATE_EARLY","FIELD_WORK","APPROVED","AT_WORK"];
+let rRows = [], rSumRows = [], rLabel = "";
+function initRange(){
+  if (!st.connected) return;
+  const t = todayAddis();
+  if (!$("rFrom").value){ $("rFrom").value = t.slice(0,8)+"01"; $("rTo").value = t; }
+  const ev = $("rEmp").value, lv = $("rLoc").value;
+  $("rEmp").innerHTML = `<option value="">All employees</option>` + (st.employees.employees||[]).map(e=>`<option value="${esc(e.id)}">${esc(e.name)} (${esc(e.id)})</option>`).join("");
+  $("rLoc").innerHTML = `<option value="">All locations</option>` + companyLocations(st.company).map(l=>`<option value="${esc(l.name)}">${esc(l.name)}</option>`).join("");
+  $("rEmp").value = ev; $("rLoc").value = lv;
+}
+document.querySelectorAll("#tab-range [data-q]").forEach(b => b.onclick = () => {
+  const t = todayAddis(), wd = (new Date(t+"T12:00:00Z").getUTCDay()+6)%7; let f=t, to=t;
+  if (b.dataset.q==="tw"){ f = addDays(t,-wd); }
+  if (b.dataset.q==="lw"){ f = addDays(t,-wd-7); to = addDays(t,-wd-1); }
+  if (b.dataset.q==="tm"){ f = t.slice(0,8)+"01"; }
+  if (b.dataset.q==="lm"){ to = addDays(t.slice(0,8)+"01",-1); f = to.slice(0,8)+"01"; }
+  $("rFrom").value = f; $("rTo").value = to; showRange();
+});
+$("rShow").onclick = showRange;
+
+function summarize(rows){
+  const by = {};
+  rows.forEach(r => (by[r.empId] = by[r.empId] || {empId:r.empId, name:r.name, department:r.department, rows:[]}).rows.push(r));
+  return Object.values(by).sort((a,b)=>a.empId.localeCompare(b.empId)).map(g => {
+    const st_ = g.rows.map(r=>r.status), n = s => st_.filter(x=>s.includes(x)).length;
+    const work = st_.filter(s=>!["HOLIDAY","OFF","NOT_EMPLOYED","NOT_IN_YET"].includes(s)).length, present = n(PRESENT_LIKE);
+    const locs = {}; g.rows.forEach(r=>{ if (PRESENT_LIKE.includes(r.status) && r.location) locs[r.location]=(locs[r.location]||0)+1; });
+    return { empId:g.empId, name:g.name, department:g.department, workingDays:work, present, onTime:n(["PRESENT"]),
+      late:n(["LATE","LATE_EARLY"]), lateMinutes:g.rows.reduce((a,r)=>a+(r.lateMin||0),0),
+      earlyLeave:n(["EARLY_LEAVE","LATE_EARLY"]), earlyMinutes:g.rows.reduce((a,r)=>a+(r.earlyMin||0),0),
+      absent:n(["ABSENT"]), missingPunch:n(["MISSING_IN","MISSING_OUT"]), leave:n(["LEAVE","SICK","PERMISSION"]), holidays:n(["HOLIDAY"]),
+      workedHours:Math.round(g.rows.reduce((a,r)=>a+(r.workedMin||0),0)/6)/10, flaggedPunches:g.rows.reduce((a,r)=>a+(r.flags||0),0),
+      attendancePct: work ? Math.round(1000*present/work)/10 : null,
+      locations: Object.entries(locs).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`${k} ${v}`).join(", ") };
+  });
+}
+async function showRange(){
+  let f = $("rFrom").value, t = $("rTo").value;
+  if (!f || !t){ toast("Choose both dates"); return; }
+  if (f > t){ [f,t] = [t,f]; $("rFrom").value=f; $("rTo").value=t; }
+  const span = Math.round((Date.parse(t)-Date.parse(f))/86400000)+1;
+  if (span > 186){ toast("Choose at most 6 months at a time"); return; }
+  $("rXlsx").disabled = $("rCsv").disabled = true;
+  $("rInfo").textContent = "Loading…";
+  const idx = await readRaw(S.adminRepo, "reports/index.json").catch(()=>null);
+  const have = new Set(idx?.days||[]), list = [];
+  for (let d=f; d<=t; d=addDays(d,1)) if (have.has(d)) list.push(d);
+  if (!list.length){
+    $("rInfo").innerHTML = `<span class="err">No reports between ${esc(f)} and ${esc(t)}.</span> Reports start on <b>${esc(st.company.reportsStartDate||"?")}</b> (Company &amp; rules → Reports start on).`;
+    ["rTiles","rSum","rDetail"].forEach(id=>$(id).innerHTML=""); return;
+  }
+  const docs = [];
+  for (let i=0; i<list.length; i+=8){
+    $("rInfo").textContent = `Loading ${Math.min(i+8,list.length)} of ${list.length} days…`;
+    docs.push(...await Promise.all(list.slice(i,i+8).map(d=>readRaw(S.adminRepo, `reports/daily/${d}.json`).catch(()=>null))));
+  }
+  const emp = $("rEmp").value, loc = $("rLoc").value;
+  rRows = [];
+  docs.filter(Boolean).forEach(doc => doc.rows.forEach(r => {
+    if (r.status==="NOT_EMPLOYED") return;
+    if (emp && r.empId!==emp) return;
+    if (loc && r.location!==loc) return;
+    rRows.push(r);
+  }));
+  rRows.sort((a,b)=>a.date.localeCompare(b.date) || a.empId.localeCompare(b.empId));
+  rSumRows = summarize(rRows);
+  const who = emp ? ($("rEmp").selectedOptions[0]?.textContent||emp) : "All employees";
+  rLabel = `${f} to ${t} · ${who}${loc?" · "+loc:""}`;
+  $("rInfo").innerHTML = `${esc(rLabel)} · ${list.length} day(s) with reports` + (loc ? ` · <span class="muted">location filter shows only days worked at ${esc(loc)}</span>` : "");
+  const sum = k => rSumRows.reduce((a,s)=>a+(s[k]||0),0);
+  $("rTiles").innerHTML = [["Present days",sum("present"),"okc"],["Late",sum("late"),""],["Early leave",sum("earlyLeave"),""],["Absent",sum("absent"),"err"],
+    ["Missing punch",sum("missingPunch"),"err"],["Leave",sum("leave"),""],["Hours worked",Math.round(sum("workedHours")),""],["Flagged punches",sum("flaggedPunches"),sum("flaggedPunches")?"err":""]]
+    .map(([t,n,c])=>`<div class="tile"><div class="n ${c}">${n}</div><div class="t">${t}</div></div>`).join("");
+  $("rSum").innerHTML = `<tr><th>Employee</th><th>Working days</th><th>Present</th><th>On time</th><th>Late</th><th>Late min</th><th>Early</th><th>Early min</th><th>Absent</th><th>Missing punch</th><th>Leave</th><th>Hours</th><th>Flagged</th><th>Attendance</th><th>Days per location</th></tr>` +
+    (rSumRows.length ? rSumRows.map(s=>`<tr><td><b>${esc(s.name)}</b><div class="small muted">${esc(s.empId)}</div></td><td>${s.workingDays}</td><td>${s.present}</td><td>${s.onTime}</td><td>${s.late}</td><td>${s.lateMinutes}</td><td>${s.earlyLeave}</td><td>${s.earlyMinutes}</td><td class="${s.absent?'err':''}">${s.absent}</td><td>${s.missingPunch}</td><td>${s.leave}</td><td>${s.workedHours}</td><td class="${s.flaggedPunches?'err':''}">${s.flaggedPunches}</td><td><b>${s.attendancePct==null?"":s.attendancePct+"%"}</b></td><td class="small">${esc(s.locations)}</td></tr>`).join("")
+     : `<tr><td colspan="15" class="muted">No matching records.</td></tr>`);
+  $("rDetail").innerHTML = `<tr><th>Date</th><th>Employee</th><th>Status</th><th>Location</th><th>Check-in</th><th>Check-out</th><th>Late</th><th>Early</th><th>Worked</th><th>Flags</th><th>Note</th></tr>` +
+    rRows.map((r,i)=>`<tr class="click" data-i="${i}"><td style="white-space:nowrap">${esc(r.date)}<div class="small muted">${new Date(r.date+"T12:00:00Z").toLocaleDateString("en-GB",{weekday:"short",timeZone:"UTC"})}</div></td>
+      <td><b>${esc(r.name)}</b><div class="small muted">${esc(r.empId)}</div></td><td>${pill(r.status)}</td><td class="small">${esc(r.location||"")}</td>
+      <td>${esc(r.in?.time||"")}</td><td>${esc(r.out?.time||"")}</td><td>${mins(r.lateMin)}</td><td>${mins(r.earlyMin)}</td><td>${hrs(r.workedMin)}</td>
+      <td>${r.flags?`<span class="pill s-bad">${r.flags}</span>`:""}</td><td class="small">${esc(r.note)}</td></tr>`).join("");
+  $("rDetail").querySelectorAll("tr.click").forEach(tr => tr.onclick = () => openDetail(rRows[+tr.dataset.i]));
+  $("rXlsx").disabled = $("rCsv").disabled = !rRows.length;
+}
+const SUM_HEAD = ["Employee ID","Name","Department","Working days","Present","On time","Late","Late (min)","Early leave","Early (min)","Absent","Missing punch","Leave","Holidays","Hours worked","Flagged punches","Attendance %","Days per location"];
+const DET_HEAD = ["Date","Day","Employee ID","Name","Department","Status","Location","Check-in","Check-out","Late (min)","Early (min)","Hours","Flagged punches","Note"];
+const sumLine = s => [s.empId,s.name,s.department,s.workingDays,s.present,s.onTime,s.late,s.lateMinutes,s.earlyLeave,s.earlyMinutes,s.absent,s.missingPunch,s.leave,s.holidays,s.workedHours,s.flaggedPunches,s.attendancePct??"",s.locations];
+const detLine = r => [r.date,new Date(r.date+"T12:00:00Z").toLocaleDateString("en-GB",{weekday:"short",timeZone:"UTC"}),r.empId,r.name,r.department,(STATUS[r.status]||[r.status])[0],r.location||"",r.in?.time||"",r.out?.time||"",r.lateMin||"",r.earlyMin||"",r.workedMin?Math.round(r.workedMin/6)/10:"",r.flags||"",r.note||""];
+const rangeFile = ext => `attendance_${$("rFrom").value}_to_${$("rTo").value}${$("rEmp").value?"_"+$("rEmp").value:""}.${ext}`;
+$("rXlsx").onclick = () => {
+  if (!window.XLSX){ toast("Excel library did not load. Check the internet, or use CSV."); return; }
+  const wb = XLSX.utils.book_new();
+  const s = XLSX.utils.aoa_to_sheet([[`${st.company.name||"Company"} — Attendance ${rLabel}`],[`Generated ${new Date().toLocaleString("en-GB",{timeZone:TZ})}`],[],SUM_HEAD,...rSumRows.map(sumLine)]);
+  s["!cols"] = [12,24,16,...Array(14).fill(11),30].map(w=>({wch:w}));
+  XLSX.utils.book_append_sheet(wb, s, "Summary");
+  const d = XLSX.utils.aoa_to_sheet([DET_HEAD, ...rRows.map(detLine)]);
+  d["!cols"] = [11,5,11,22,14,18,16,9,9,9,9,7,10,30].map(w=>({wch:w}));
+  d["!autofilter"] = {ref: XLSX.utils.encode_range({s:{r:0,c:0}, e:{r:rRows.length, c:DET_HEAD.length-1}})};
+  XLSX.utils.book_append_sheet(wb, d, "Daily detail");
+  XLSX.writeFile(wb, rangeFile("xlsx"));
+};
+$("rCsv").onclick = () => {
+  const q = v => { v = String(v??""); return /[",\n]/.test(v) ? `"${v.replace(/"/g,'""')}"` : v; };
+  const csv = "\ufeff" + [DET_HEAD, ...rRows.map(detLine)].map(r=>r.map(q).join(",")).join("\r\n");
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv],{type:"text/csv"})); a.download = rangeFile("csv"); a.click();
+};
 
 /* ------------------------------------------------------------------ EMPLOYEES */
 $("eJoined").value = todayAddis();
