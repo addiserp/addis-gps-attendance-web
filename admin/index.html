@@ -205,6 +205,7 @@ code,.mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px}
       <label>Check-in opens before start (min)<input type="number" id="cOpen" style="width:110px"></label>
       <label>Check-out allowed after end (min)<input type="number" id="cClose" style="width:110px"></label>
       <label>Max phone clock error (min)<input type="number" id="cDrift" style="width:110px"></label>
+      <label>Reminder before start/end (min)<input type="number" id="cRemind" min="0" max="60" style="width:110px"></label>
       <label>Reports start on<input type="date" id="cStart"></label>
       <label style="flex-direction:row;align-items:center;gap:8px;color:var(--ink)"><input type="checkbox" id="cSelfie"> Selfie required</label>
     </div>
@@ -798,7 +799,7 @@ function renderCompany(){
   const c = st.company; companyLocations(c);
   if (locIdx >= c.locations.length) locIdx = 0;
   $("cName").value=c.name||""; $("cAcc").value=c.maxAccuracy??50; $("cGrace").value=c.graceMinutes??10; $("cOpen").value=c.checkInOpensMinutes??90;
-  $("cClose").value=c.checkOutClosesMinutes??240; $("cDrift").value=c.maxClockDriftMinutes??10; $("cStart").value=c.reportsStartDate||todayAddis();
+  $("cClose").value=c.checkOutClosesMinutes??240; $("cDrift").value=c.maxClockDriftMinutes??10; $("cRemind").value=c.reminderMinutes??10; $("cStart").value=c.reportsStartDate||todayAddis();
   $("cSelfie").checked = c.requireSelfie!==false;
   const sc = c.schedule || {};
   $("schedTable").innerHTML = `<tr><th>Day</th><th>Working</th><th>Start</th><th>End</th></tr>` + DAYS.map((d,i)=>{ const s=sc[i]||{on:i<5,start:"08:00",end:"17:00"};
@@ -952,13 +953,14 @@ $("cSave").onclick = async () => {
   Object.assign(c, { name:$("cName").value.trim()||"My Company", timezone:TZ, locations:locs,
     geofence:{ type:first.type, lat:first.lat, lng:first.lng, radius:first.radius, polygon:first.polygon },
     maxAccuracy:+$("cAcc").value||50, requireSelfie:$("cSelfie").checked, graceMinutes:+$("cGrace").value||0,
-    checkInOpensMinutes:+$("cOpen").value||90, checkOutClosesMinutes:+$("cClose").value||240, maxClockDriftMinutes:+$("cDrift").value||10,
+    checkInOpensMinutes:+$("cOpen").value||90, checkOutClosesMinutes:+$("cClose").value||240, maxClockDriftMinutes:+$("cDrift").value||10, reminderMinutes:Math.max(0, Math.min(60, +$("cRemind").value||10)),
     reportsStartDate:$("cStart").value||todayAddis(), schedule:sched });
   $("cMsg").textContent = "Saving…";
   try{
     await writeJSON(S.adminRepo, "config/company.json", c, "Update company, locations and time rules");
     const pub = { name:c.name, timezone:c.timezone, locations:c.locations, geofence:c.geofence, maxAccuracy:c.maxAccuracy, requireSelfie:c.requireSelfie,
-                  graceMinutes:c.graceMinutes, checkInOpensMinutes:c.checkInOpensMinutes, checkOutClosesMinutes:c.checkOutClosesMinutes, schedule:c.schedule };
+                  graceMinutes:c.graceMinutes, checkInOpensMinutes:c.checkInOpensMinutes, checkOutClosesMinutes:c.checkOutClosesMinutes, schedule:c.schedule,
+                  reminderMinutes:c.reminderMinutes };
     if (S.inboxRepo) await writeJSON(S.inboxRepo, "public/company.json", pub, "Update company settings for phones");
     $("cMsg").innerHTML = '<span class="okc">Saved. Phones get the new locations when the app opens or the employee taps Refresh.</span>';
     $("hdrName").textContent = c.name + " · Attendance";

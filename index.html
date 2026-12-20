@@ -83,6 +83,7 @@ textarea{width:100%;height:110px;border:1px solid #cfd5df;border-radius:12px;pad
   <button class="btn" id="btnIn">CHECK IN</button>
   <button class="btn out" id="btnOut">CHECK OUT</button>
   <button class="btn sec" id="btnRefresh">⟳ Refresh</button>
+  <button class="btn sec" id="btnCal">⏰ Add reminders to my calendar</button>
   <p class="small muted" style="text-align:center;margin-top:12px">Internet is needed when you check in or out.</p>
   <div class="card rec"><b>Recent records</b><div id="recent" style="margin-top:6px"></div></div>
   <button class="link" id="info">App info</button>
@@ -105,7 +106,7 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt
 const LS = { get:k=>{ try{ return JSON.parse(localStorage.getItem("att_"+k)); }catch(e){ return null; } },
              set:(k,v)=>{ try{ localStorage.setItem("att_"+k, JSON.stringify(v)); }catch(e){} },
              del:k=>{ try{ localStorage.removeItem("att_"+k); }catch(e){} } };
-const VERSION = "web-1.1";
+const VERSION = "web-1.2";
 const ETH_MONTHS = ["Meskerem","Tikimt","Hidar","Tahsas","Tir","Yekatit","Megabit","Miyazia","Ginbot","Sene","Hamle","Nehase","Pagume"];
 
 /* ------------------------------------------------------------ helpers */
@@ -382,6 +383,46 @@ $("btnRefresh").onclick=async()=>{
        await dialog("Updated", `${places(c).length} location(s): ${places(c).map(p=>p.name).join(", ")}`); }
   catch(err){ await dialog("Not updated", err.name==="TypeError"?"No internet connection.":err.message); }
   finally{ b.disabled=false; b.textContent="⟳ Refresh"; }
+};
+/* iPhone web apps can't show notifications without a server, so reminders go into the phone's Calendar */
+function buildIcs(c){
+  const n = +(c.reminderMinutes ?? 10), tz = c.timezone||"Africa/Addis_Ababa";
+  const pad = x => String(x).padStart(2,"0");
+  const utc = d => `${d.getUTCFullYear()}${pad(d.getUTCMonth()+1)}${pad(d.getUTCDate())}T${pad(d.getUTCHours())}${pad(d.getUTCMinutes())}00Z`;
+  // local wall time in company zone -> Date (zone offset taken from that day)
+  const at = (isoDate, hm) => { const [h,m] = hm.split(":").map(Number);
+    const guess = new Date(`${isoDate}T${pad(h)}:${pad(m)}:00Z`);
+    const p = parts(guess.getTime(), tz); const shown = Date.UTC(+p.date.slice(0,4), +p.date.slice(5,7)-1, +p.date.slice(8,10), +p.hm.slice(0,2), +p.hm.slice(3,5));
+    return new Date(guess.getTime() - (shown - guess.getTime())); };
+  const ev = [], stamp = utc(new Date());
+  const today = parts(Date.now(), tz).date;
+  for (let k=0; k<7; k++){
+    const d = new Date(Date.parse(today+"T12:00:00Z") + k*86400000).toISOString().slice(0,10);
+    const wd = (new Date(d+"T12:00:00Z").getUTCDay()+6)%7, s = c.schedule && c.schedule[wd];
+    if (!s || !s.on) continue;
+    for (const [kind, hm, title, desc] of [["in", s.start, "Check in (Attendance)", `Work starts at ${s.start}. Open Attendance and tap CHECK IN.`],
+                                           ["out", s.end, "Check out (Attendance)", `Work ends at ${s.end}. Open Attendance and tap CHECK OUT before you leave.`]]){
+      const t = at(d, hm);
+      ev.push(["BEGIN:VEVENT", `UID:att-${kind}-${wd}@attendance`, `DTSTAMP:${stamp}`, `DTSTART:${utc(t)}`, `DTEND:${utc(new Date(t.getTime()+5*60000))}`,
+        "RRULE:FREQ=WEEKLY", `SUMMARY:${title}`, `DESCRIPTION:${desc}`, "TRANSP:TRANSPARENT",
+        "BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${title}`, `TRIGGER:-PT${n}M`, "END:VALARM",
+        ...(kind==="out" ? ["BEGIN:VALARM","ACTION:DISPLAY","DESCRIPTION:Did you check out?","TRIGGER:PT15M","END:VALARM"] : []),
+        "END:VEVENT"].join("\r\n"));
+    }
+  }
+  return ["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//ADDISERP//Attendance//EN","CALSCALE:GREGORIAN","METHOD:PUBLISH", ...ev, "END:VCALENDAR"].join("\r\n");
+}
+$("btnCal").onclick=async()=>{
+  const c = LS.get("company"); if (!c){ await dialog("Not ready","Tap Refresh first."); return; }
+  const ics = buildIcs(c), n = +(c.reminderMinutes ?? 10);
+  const ok = await choice("Calendar reminders", `This adds weekly events to your phone's Calendar for each working day, with an alert ${n} min before start and end of work, and a second alert 15 min after the end.\n\nOn the next screen tap “Add All”.`, "Continue", "Cancel");
+  if (!ok) return;
+  if (isIOS){ location.href = "data:text/calendar;charset=utf-8," + encodeURIComponent(ics); return; }
+  const file = new File([ics], "attendance-reminders.ics", {type:"text/calendar"});
+  if (navigator.canShare && navigator.canShare({files:[file]})){
+    try{ await navigator.share({files:[file], title:"Attendance reminders"}); return; }catch(e){ if (e.name==="AbortError") return; }
+  }
+  location.href = "data:text/calendar;charset=utf-8," + encodeURIComponent(ics);
 };
 $("btnIn").onclick=()=>punch("IN");
 $("btnOut").onclick=()=>punch("OUT");
