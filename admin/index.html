@@ -147,6 +147,7 @@ code,.mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px}
   <div class="card">
     <h2>Register employee</h2>
     <div class="row">
+      <label>Employee ID<input id="eId" placeholder="automatic"></label>
       <label style="flex:2">Full name<input id="eName" placeholder="e.g. Abebe Kebede"></label>
       <label>Department<input id="eDept"></label>
       <label>Phone<input id="ePhone" placeholder="09..."></label>
@@ -154,7 +155,18 @@ code,.mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px}
       <button class="btn primary" id="eAdd">Add employee</button>
     </div>
   </div>
-  <div class="card"><h2>Employees</h2><div class="tbl"><table id="empTable"></table></div></div>
+  <div class="card">
+    <h2>Import employees from Excel or CSV</h2>
+    <div class="small muted" style="margin-bottom:8px">One row per employee. Columns: <b>Employee ID</b> (e.g. occ-000234; left empty = automatic), <b>Full name</b>, Department, Phone, Start date, Supervisor (yes/no), Locations (names, separated by commas). Employees whose ID already exists are updated; their registered phone is kept.</div>
+    <div class="row">
+      <label style="flex:2">Excel or CSV file<input type="file" id="iFile" accept=".xlsx,.xls,.csv"></label>
+      <button class="btn" id="iTpl">Download template</button>
+    </div>
+    <div id="iPrev"></div>
+  </div>
+  <div class="card"><h2>Employees <span class="small muted" id="empCount"></span></h2>
+    <input id="empFind" placeholder="Search by ID, name or department" style="margin-bottom:8px;width:100%">
+    <div class="tbl"><table id="empTable"></table></div></div>
 </section>
 
 <!-- COMPANY -->
@@ -720,21 +732,26 @@ $("rCsv").onclick = () => {
 $("eJoined").value = todayAddis();
 $("eAdd").onclick = async () => {
   const name = $("eName").value.trim(); if (!name){ toast("Enter a name"); return; }
+  const want = $("eId").value.trim();
+  if (want && !ID_OK.test(want)){ toast("Employee ID may only use letters, numbers, - _ and ."); return; }
   try{
     await reloadConfig();
     const list = st.employees.employees;
-    const n = list.reduce((m,e)=>Math.max(m, parseInt(String(e.id).replace(/\D/g,""))||0), 0) + 1;
-    const emp = { id:"EMP"+String(n).padStart(3,"0"), name, department:$("eDept").value.trim(), phone:$("ePhone").value.trim(),
+    if (want && list.some(e=>idKey(e.id)===idKey(want))){ toast(`${want} already exists`, 5000); return; }
+    const emp = { id: want || nextIds(list.map(e=>e.id), 1)[0], name, department:$("eDept").value.trim(), phone:$("ePhone").value.trim(),
                   active:true, deviceId:"", joined:$("eJoined").value || todayAddis() };
     list.push(emp);
     await writeJSON(S.adminRepo, "config/employees.json", st.employees, `Add employee ${emp.id} ${name}`);
-    $("eName").value = $("eDept").value = $("ePhone").value = "";
+    $("eId").value = $("eName").value = $("eDept").value = $("ePhone").value = "";
     renderEmployees(); showEnroll(emp);
   }catch(e){ toast(e.message, 6000); }
 };
 function renderEmployees(){
   if (!st.connected) return;
-  const list = st.employees.employees || [];
+  const all = st.employees.employees || [];
+  const q = ($("empFind").value||"").trim().toLowerCase();
+  const list = q ? all.filter(e=>[e.id,e.name,e.department,e.phone].some(v=>String(v||"").toLowerCase().includes(q))) : all;
+  $("empCount").textContent = all.length ? `(${all.filter(e=>e.active!==false).length} active of ${all.length})` : "";
   $("empTable").innerHTML = `<tr><th>ID</th><th>Name</th><th>Department</th><th>Phone</th><th>Start date</th><th>Locations</th><th>Registered phone</th><th>Status</th><th></th></tr>` +
     (list.length ? list.map((e,i)=>`<tr><td class="mono">${esc(e.id)}</td><td><b>${esc(e.name)}</b>${e.role==="supervisor"?' <span class="pill s-info">Supervisor</span>':""}</td><td>${esc(e.department)}</td><td>${esc(e.phone)}</td><td>${esc(e.joined)}</td><td class="small">${esc(locNames(e))}</td>
       <td class="small">${e.deviceId?(e.deviceId.startsWith("web-")?`iPhone app <span class="mono muted">${esc(e.deviceId.slice(4,10))}</span>`:`Android <span class="mono muted">${esc(e.deviceId.slice(0,6))}</span>`):'<span class="muted">bound at first check-in</span>'}</td>
@@ -743,7 +760,7 @@ function renderEmployees(){
         <button class="btn small" data-a="edit" data-i="${i}">Edit</button>
         ${e.deviceId?`<button class="btn small" data-a="reset" data-i="${i}">Reset phone</button>`:""}
         <button class="btn small ${e.active!==false?"danger":""}" data-a="toggle" data-i="${i}">${e.active!==false?"Deactivate":"Activate"}</button></td></tr>`).join("")
-      : `<tr><td colspan="9" class="muted">No employees yet. Add the first one above.</td></tr>`);
+      : `<tr><td colspan="9" class="muted">${q?"No employee matches the search.":"No employees yet. Add the first one above, or import a list."}</td></tr>`);
   $("empTable").querySelectorAll("button").forEach(b=>b.onclick=()=>empAction(b.dataset.a, list[+b.dataset.i]));
 }
 async function empAction(a, e){
@@ -794,6 +811,171 @@ function editEmployee(e){
     }catch(err){ toast(err.message, 6000); }
   };
 }
+/* ------------------------------------------------------------------ EMPLOYEE IMPORT */
+const ID_OK = /^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/;
+const idKey = id => String(id||"").trim().toLowerCase();
+// Next free IDs that follow the pattern most used so far (e.g. occ-000234 -> occ-000235); EMP001 when there is none.
+function nextIds(ids, count){
+  const pats = {};
+  ids.forEach(id=>{ const m = String(id).match(/^(.*?)(\d+)$/); if (!m) return;
+    const k = m[1]+"|"+m[2].length; const p = pats[k] = pats[k] || {pre:m[1], w:m[2].length, n:0, max:0};
+    p.n++; p.max = Math.max(p.max, parseInt(m[2],10)); });
+  const best = Object.values(pats).sort((a,b)=>b.n-a.n)[0] || {pre:"EMP", w:3, max:0};
+  const taken = new Set(ids.map(idKey)), out = [];
+  let n = best.max;
+  while (out.length < count){ n++; const id = best.pre + String(n).padStart(best.w,"0"); if (!taken.has(idKey(id))){ out.push(id); taken.add(idKey(id)); } }
+  return out;
+}
+const COLS = {
+  id:["employee id","emp id","empid","id","id no","id number","employee no","employee number","employee code","code","staff id","badge id"],
+  name:["full name","name","employee name","employee","staff name"],
+  department:["department","dept","section","division"],
+  phone:["phone","phone number","mobile","mobile number","telephone","tel"],
+  joined:["start date","joined","join date","date joined","hire date","employment date","date of employment"],
+  supervisor:["supervisor","foreman","role"],
+  locations:["locations","location","site","sites","branch","branches"],
+  active:["active","status"]
+};
+const normH = h => String(h||"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
+function pad2(n){ return String(n).padStart(2,"0"); }
+function toIsoDate(v){
+  if (v==null || v==="") return "";
+  if (v instanceof Date && !isNaN(v)){ const d = new Date(v.getTime()+12*3600e3); return `${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}`; }  // Excel dates can come a few seconds before midnight
+  if (typeof v==="number" && v>20000 && v<80000){ const d = new Date(Math.round((v-25569)*864e5)); return d.toISOString().slice(0,10); }
+  const t = String(v).trim(); let m;
+  if ((m = t.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/))) return `${m[1]}-${pad2(m[2])}-${pad2(m[3])}`;
+  if ((m = t.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/))) return `${m[3]}-${pad2(m[2])}-${pad2(m[1])}`;   // day/month/year
+  return null;
+}
+function cleanPhone(v){
+  let t = String(v==null?"":v).trim().replace(/[\s()-]/g,"");
+  if (/^[79]\d{8}$/.test(t)) t = "0"+t;            // Excel drops the leading 0
+  return t;
+}
+const yes = v => /^(y|yes|true|1|x|✓|supervisor|foreman)$/i.test(String(v||"").trim());
+
+$("iTpl").onclick = () => {
+  const loc = companyLocations(st.company||{})[0]?.name || "Head office";
+  const rows = [["Employee ID","Full name","Department","Phone","Start date","Supervisor","Locations"],
+                ["occ-000234","Abebe Kebede","Construction","0911000000","2026-01-05","no",loc],
+                ["occ-000235","Chaltu Gemechu","HR","0922000000","2026-02-10","yes",""]];
+  const ws = XLSX.utils.aoa_to_sheet(rows); ws["!cols"]=[{wch:14},{wch:26},{wch:18},{wch:14},{wch:12},{wch:11},{wch:28}];
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Employees");
+  XLSX.writeFile(wb, "employee-import-template.xlsx");
+};
+
+let importPlan = null;
+$("iFile").onchange = async () => {
+  const f = $("iFile").files[0]; if (!f) return;
+  if (!st.connected){ toast("Connect in Settings first."); return; }
+  if (typeof XLSX==="undefined"){ toast("The Excel reader is still loading. Try again in a moment."); return; }
+  try{
+    await reloadConfig();
+    const buf = await f.arrayBuffer();
+    const wb = /\.csv$/i.test(f.name)
+      ? XLSX.read(new TextDecoder("utf-8").decode(buf).replace(/^\ufeff/,""), {type:"string", cellDates:true, raw:true})
+      : XLSX.read(buf, {type:"array", cellDates:true});
+    const ws = wb.Sheets[wb.SheetNames[0]];
+    const aoa = XLSX.utils.sheet_to_json(ws, {header:1, defval:"", raw:true, blankrows:false});
+    importPlan = planImport(aoa); renderImport();
+  }catch(e){ toast("Could not read the file: "+e.message, 7000); }
+};
+
+function planImport(aoa){
+  // header row = first row (within the first 10) that has a name column
+  let hr = -1, map = {};
+  for (let r=0; r<Math.min(10,aoa.length) && hr<0; r++){
+    const m = {}; aoa[r].forEach((h,c)=>{ const n = normH(h); for (const [k,al] of Object.entries(COLS)) if (al.includes(n) && m[k]==null) m[k]=c; });
+    if (m.name!=null){ hr = r; map = m; }
+  }
+  if (hr<0) return {error:"No “Full name” column found. Use the template, or name the column “Full name” or “Name”."};
+  const locs = companyLocations(st.company||{});
+  const existing = st.employees.employees || [];
+  const byKey = {}; existing.forEach(e=>byKey[idKey(e.id)] = e);
+  const seen = {}, rows = [];
+  const get = (row,k) => map[k]==null ? "" : row[map[k]];
+  for (let r=hr+1; r<aoa.length; r++){
+    const row = aoa[r]; if (!row.some(v=>String(v).trim()!=="")) continue;
+    const it = {line:r+1, problems:[]};
+    it.id = String(get(row,"id")).trim();
+    it.name = String(get(row,"name")).replace(/\s+/g," ").trim();
+    it.department = String(get(row,"department")).trim();
+    it.phone = cleanPhone(get(row,"phone"));
+    const jd = toIsoDate(get(row,"joined")); it.joined = jd||""; if (jd===null) it.problems.push("start date not understood");
+    if (map.supervisor!=null) it.role = yes(get(row,"supervisor")) ? "supervisor" : "";
+    if (map.active!=null && String(get(row,"active")).trim()!=="") it.active = !/^(n|no|false|0|inactive|left)$/i.test(String(get(row,"active")).trim());
+    if (map.locations!=null){
+      const names = String(get(row,"locations")).split(/[,;]/).map(x=>x.trim()).filter(x=>x && !/^all( locations)?$/i.test(x));
+      it.locations = []; names.forEach(n=>{ const l = locs.find(l=>l.name.toLowerCase()===n.toLowerCase() || l.id.toLowerCase()===n.toLowerCase());
+        if (l) it.locations.push(l.id); else it.problems.push(`unknown location “${n}”`); });
+    }
+    if (!it.name) it.problems.push("no name");
+    if (it.id && !ID_OK.test(it.id)) it.problems.push("ID may only use letters, numbers, - _ and .");
+    if (it.id){ const k = idKey(it.id); if (seen[k]) it.problems.push(`same ID as row ${seen[k]}`); else seen[k] = it.line;
+      const old = byKey[k]; if (old){ it.id = old.id; it.old = old; } }
+    it.action = it.problems.length ? "error" : it.old ? "update" : "new";
+    if (it.action==="update"){
+      const ch = [];
+      ["name","department","phone","joined"].forEach(f=>{ if (it[f] && it[f]!==(it.old[f]||"")) ch.push(f==="joined"?"start date":f); });
+      if (it.role!=null && (it.role||"")!==(it.old.role||"")) ch.push(it.role?"made supervisor":"no longer supervisor");
+      if (it.locations && JSON.stringify(it.locations)!==JSON.stringify(it.old.locations||[])) ch.push("locations");
+      if (it.active!=null && it.active!==(it.old.active!==false)) ch.push(it.active?"activated":"deactivated");
+      it.changes = ch; if (!ch.length) it.action = "same";
+    }
+    rows.push(it);
+  }
+  const auto = rows.filter(x=>x.action==="new" && !x.id);
+  const ids = nextIds(existing.map(e=>e.id).concat(rows.filter(x=>x.id).map(x=>x.id)), auto.length);
+  auto.forEach((x,i)=>{ x.id = ids[i]; x.autoId = true; });
+  return {rows, hasIdCol: map.id!=null};
+}
+
+function renderImport(){
+  const P = importPlan, box = $("iPrev");
+  if (!P){ box.innerHTML=""; return; }
+  if (P.error){ box.innerHTML = `<div class="err" style="margin-top:8px">${esc(P.error)}</div>`; return; }
+  const c = k => P.rows.filter(x=>x.action===k).length;
+  const nNew=c("new"), nUpd=c("update"), nSame=c("same"), nErr=c("error");
+  const tag = {new:'<span class="pill s-ok">New</span>', update:'<span class="pill s-warn">Update</span>', same:'<span class="pill s-grey">No change</span>', error:'<span class="pill s-bad">Error</span>'};
+  const order = {error:0,new:1,update:2,same:3};
+  const show = P.rows.slice().sort((a,b)=>order[a.action]-order[b.action] || a.line-b.line);
+  const locs = companyLocations(st.company||{});
+  box.innerHTML = `<div style="margin:10px 0"><b>${P.rows.length}</b> rows: <b>${nNew}</b> new, <b>${nUpd}</b> to update, ${nSame} unchanged${nErr?`, <b class="err">${nErr} with errors (skipped)</b>`:""}.
+      ${P.rows.some(x=>x.autoId)?`<div class="small muted">Rows without an ID get the next free ID automatically (${esc(P.rows.find(x=>x.autoId).id)} …).</div>`:""}</div>
+    <div class="tbl" style="max-height:45vh"><table><tr><th>Row</th><th></th><th>ID</th><th>Name</th><th>Department</th><th>Phone</th><th>Start date</th><th>Details</th></tr>
+    ${show.slice(0,1000).map(x=>`<tr><td>${x.line}</td><td>${tag[x.action]}</td><td class="mono">${esc(x.id)}${x.autoId?' <span class="small muted">auto</span>':""}</td><td>${esc(x.name)}</td><td>${esc(x.department)}</td><td>${esc(x.phone)}</td><td>${esc(x.joined)}</td>
+      <td class="small">${x.problems.length?`<span class="err">${esc(x.problems.join("; "))}</span>`:esc([x.role?"Supervisor":"", x.locations&&x.locations.length?x.locations.map(id=>(locs.find(l=>l.id===id)||{}).name).join(", "):"", x.changes&&x.changes.length?"changes: "+x.changes.join(", "):""].filter(Boolean).join(" · "))}</td></tr>`).join("")}
+    </table></div>
+    <div style="margin-top:10px"><button class="btn primary" id="iGo" ${nNew+nUpd?"":"disabled"}>Import ${nNew+nUpd} employee${nNew+nUpd===1?"":"s"}</button> <button class="btn" id="iCancel">Cancel</button></div>`;
+  $("iCancel").onclick = () => { importPlan=null; $("iFile").value=""; renderImport(); };
+  if ($("iGo")) $("iGo").onclick = runImport;
+}
+
+async function runImport(){
+  const P = importPlan; if (!P) return;
+  $("iGo").disabled = true; $("iGo").textContent = "Saving…";
+  try{
+    await reloadConfig();                       // someone may have saved meanwhile: apply onto the newest list
+    const list = st.employees.employees = st.employees.employees || [];
+    const byKey = {}; list.forEach(e=>byKey[idKey(e.id)] = e);
+    let added=0, updated=0;
+    const today = todayAddis();
+    for (const x of P.rows){
+      if (x.action!=="new" && x.action!=="update") continue;
+      let t = byKey[idKey(x.id)];
+      if (!t){ t = {id:x.id, name:x.name, department:x.department, phone:x.phone, active:true, deviceId:"", joined:x.joined||today};
+               list.push(t); byKey[idKey(t.id)] = t; added++; }
+      else { ["name","department","phone","joined"].forEach(f=>{ if (x[f]) t[f]=x[f]; }); updated++; }
+      if (x.role!=null){ if (x.role) t.role="supervisor"; else delete t.role; }
+      if (x.locations){ if (x.locations.length) t.locations=x.locations; else delete t.locations; }
+      if (x.active!=null){ t.active = x.active; if (!x.active) t.leftOn = t.leftOn||today; else delete t.leftOn; }
+    }
+    await writeJSON(S.adminRepo, "config/employees.json", st.employees, `Import employees: ${added} new, ${updated} updated`);
+    importPlan=null; $("iFile").value=""; renderImport(); renderEmployees();
+    toast(`Imported: ${added} new, ${updated} updated`, 5000);
+  }catch(e){ toast(e.message, 7000); if ($("iGo")){ $("iGo").disabled=false; $("iGo").textContent="Try again"; } }
+}
+$("empFind").oninput = () => renderEmployees();
 function webUrl(){ return S.webUrl || "https://addiserp.github.io/addis-gps-attendance-web/"; }
 async function showEnroll(e){
   if (!S.master || !S.empToken || !S.inboxRepo){ toast("Set the inbox repo, employee upload token and master key in Settings first.", 6000); showTab("settings"); return; }
