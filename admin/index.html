@@ -89,6 +89,7 @@ code,.mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px}
       <button class="btn" id="dayToday">Today</button>
       <label style="min-width:150px">Department<select id="dDept"></select></label>
       <label style="min-width:150px">Site<select id="dSite"></select></label>
+      <label style="min-width:180px">Employee<select id="dEmp"></select></label>
       <div style="flex:1"></div>
       <div class="small muted" id="runInfo"></div>
       <button class="btn primary" id="refreshNow">Refresh reports now</button>
@@ -106,6 +107,7 @@ code,.mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px}
       <label>Month<select id="monthPick"></select></label>
       <label style="min-width:150px">Department<select id="mDept"></select></label>
       <label style="min-width:150px">Site<select id="mSite"></select></label>
+      <label style="min-width:180px">Employee<select id="mEmp"></select></label>
       <button class="btn" id="dlXlsx">Download Excel</button>
       <button class="btn" id="dlCsv">Download CSV</button>
       <div class="small muted" id="monthInfo"></div>
@@ -465,6 +467,14 @@ function fillFilters(dId, sId, extraDepts=[]){
   if ([...$(dId).options].some(o=>o.value===dv)) $(dId).value = dv;
   if ([...$(sId).options].some(o=>o.value===sv)) $(sId).value = sv;
 }
+function fillEmp(eId, dId, extra=[]){
+  const ev = $(eId).value, dv = $(dId).value;
+  const seen = new Set(), list = [];
+  (st.employees?.employees||[]).concat(extra).forEach(e=>{ if (!e || seen.has(e.id)) return; seen.add(e.id); if (deptOk(e.id, e.department, dv)) list.push(e); });
+  list.sort((a,b)=>String(a.name).localeCompare(String(b.name)));
+  $(eId).innerHTML = `<option value="">All employees</option>` + list.map(e=>`<option value="${esc(e.id)}">${esc(e.name)} (${esc(e.id)})</option>`).join("");
+  $(eId).value = list.some(e=>e.id===ev) ? ev : "";
+}
 const deptOk = (empId, dept, dv) => !dv || (dv===NO_DEPT ? !deptOf(empId, dept) : deptOf(empId, dept)===dv);
 function assignedTo(empId, siteName){
   const e = empMap()[empId], l = companyLocations(st.company||{}).find(l=>l.name===siteName);
@@ -473,7 +483,8 @@ function assignedTo(empId, siteName){
 // A day row belongs to a site when the employee worked there that day; a day without a check-in
 // (absent, leave, missing check-in) belongs to the sites the employee is assigned to.
 const rowOk = (r, dv, sv) => deptOk(r.empId, r.department, dv) && (!sv || (r.location ? r.location===sv : assignedTo(r.empId, sv)));
-const filterLabel = (dId, sId) => [$(dId).value ? ($(dId).value===NO_DEPT ? "No department" : $(dId).value) : "", $(sId).value].filter(Boolean).join(" · ");
+const filterLabel = (dId, sId, eId) => [$(dId).value ? ($(dId).value===NO_DEPT ? "No department" : $(dId).value) : "", $(sId).value,
+  eId && $(eId).value ? ($(eId).selectedOptions[0]?.textContent||$(eId).value) : ""].filter(Boolean).join(" · ");
 
 async function loadDay(){
   if (!st.connected) return;
@@ -488,11 +499,12 @@ async function loadDay(){
     return;
   }
   const hol = dayDoc.holiday ? ` · Holiday: ${dayDoc.holiday.name}${dayDoc.holiday.tentative?" (tentative)":""}` : "";
-  const fl = filterLabel("dDept","dSite");
+  const fl = filterLabel("dDept","dSite","dEmp");
   $("dayInfo").textContent = `${dayDoc.weekday} · ${dayDoc.ethiopian} (Ethiopian calendar)${hol} · updated ${dayDoc.generated.replace("T"," ").slice(0,16)}${fl?" · Showing: "+fl:""}`;
   fillFilters("dDept","dSite", dayDoc.rows.map(r=>deptOf(r.empId, r.department)));
-  const dv = $("dDept").value, sv = $("dSite").value;
-  const rows = dayDoc.rows.filter(r=>r.status!=="NOT_EMPLOYED" && rowOk(r, dv, sv));
+  fillEmp("dEmp","dDept", dayDoc.rows.map(r=>({id:r.empId, name:r.name, department:r.department})));
+  const dv = $("dDept").value, sv = $("dSite").value, ev = $("dEmp").value;
+  const rows = dayDoc.rows.filter(r=>r.status!=="NOT_EMPLOYED" && rowOk(r, dv, sv) && (!ev || r.empId===ev));
   const c = s => rows.filter(r=>s.includes(r.status)).length;
   const flagged = rows.reduce((a,r)=>a+r.flags,0) + (fl ? 0 : (dayDoc.unknownPunches||[]).length);
   const tiles = [["Employees",rows.length,""],["On time",c(["PRESENT","APPROVED","FIELD_WORK"]),"okc"],["Late",c(["LATE","LATE_EARLY"]),""],
@@ -504,7 +516,7 @@ async function loadDay(){
     rows.map((r,i)=>`<tr class="click" data-i="${i}"><td><b>${esc(r.name)}</b><div class="small muted">${esc(r.empId)} · ${esc(deptOf(r.empId, r.department))}</div></td>
       <td>${pill(r.status)}</td><td class="small">${esc(r.location||"")}</td><td>${esc(r.in?.time||"")}</td><td>${esc(r.out?.time||"")}</td><td>${mins(r.lateMin)}</td><td>${mins(r.earlyMin)}</td>
       <td>${hrs(r.workedMin)}</td><td>${flagPills(r)}</td><td class="small">${esc(noteOf(r))}</td></tr>`).join("");
-  if (!rows.length) $("dayTable").innerHTML += `<tr><td colspan="10" class="muted">No employees match this department and site.</td></tr>`;
+  if (!rows.length) $("dayTable").innerHTML += `<tr><td colspan="10" class="muted">No employees match these filters.</td></tr>`;
   $("dayTable").querySelectorAll("tr.click").forEach(tr => tr.onclick = () => openDetail(rows[+tr.dataset.i]));
 }
 
@@ -631,12 +643,13 @@ async function loadMonth(){
   monthDoc = await readRaw(S.adminRepo, `reports/monthly/${m}.json`);
   if (!monthDoc) return;
   fillFilters("mDept","mSite", monthDoc.summary.map(x=>deptOf(x.empId, x.department)));
-  const fl = filterLabel("mDept","mSite");
+  fillEmp("mEmp","mDept", monthDoc.summary.map(x=>({id:x.empId, name:x.name, department:x.department})));
+  const fl = filterLabel("mDept","mSite","mEmp");
   mSum = monthSummaryFiltered();
   $("monthInfo").innerHTML = `${esc(monthDoc.ethiopianRange)} · updated ${esc(monthDoc.generated.replace("T"," ").slice(0,16))}`
     + (fl ? ` · Showing <b>${esc(fl)}</b>: ${mSum.length} of ${monthDoc.summary.length} employees` + ($("mSite").value ? ` <span class="muted">(people who worked at or are assigned to this site; their counts are for the whole month — use Date range for site-only totals)</span>` : "") : "");
   $("sumTable").innerHTML = `<tr><th>Employee</th><th>Working days</th><th>Present</th><th>On time</th><th>Late</th><th>Late min</th><th>Early</th><th>Early min</th><th>Absent</th><th>Missing punch</th><th>Leave</th><th>Hours</th><th>Flagged</th><th>Suspicious</th><th>By foreman</th><th>Attendance</th><th>Days per location</th></tr>` +
-    (mSum.length ? "" : `<tr><td colspan="17" class="muted">No employees match this department and site.</td></tr>`) +
+    (mSum.length ? "" : `<tr><td colspan="17" class="muted">No employees match these filters.</td></tr>`) +
     mSum.map(s=>`<tr><td><b>${esc(s.name)}</b><div class="small muted">${esc(s.empId)} · ${esc(deptOf(s.empId, s.department))}</div></td><td>${s.workingDays}</td><td>${s.present}</td><td>${s.onTime}</td><td>${s.late}</td><td>${s.lateMinutes}</td><td>${s.earlyLeave}</td><td>${s.earlyMinutes}</td><td class="${s.absent?'err':''}">${s.absent}</td><td>${s.missingPunch}</td><td>${s.leave}</td><td>${s.workedHours}</td><td class="${s.flaggedPunches?'err':''}">${s.flaggedPunches}</td><td class="${s.suspicious?'warnc':''}">${s.suspicious||0}</td><td>${s.recordedByOthers||0}</td><td><b>${s.attendancePct==null?"":s.attendancePct+"%"}</b></td><td class="small">${esc(Object.entries(s.locations||{}).map(([k,v])=>`${k} ${v}`).join(", "))}</td></tr>`).join("");
   const days = monthDoc.days;
   $("gridTable").innerHTML = `<tr><th class="nm">Employee</th>${days.map(d=>`<th title="${esc(monthDoc.holidays[d]||"")}">${d.slice(8)}<div class="small muted">${new Date(d+"T12:00:00Z").toLocaleDateString("en-GB",{weekday:"short",timeZone:"UTC"}).slice(0,2)}</div></th>`).join("")}</tr>` +
@@ -645,8 +658,8 @@ async function loadMonth(){
 }
 let mSum = [];
 function monthSummaryFiltered(){
-  const dv = $("mDept").value, sv = $("mSite").value;
-  return monthDoc.summary.filter(x => deptOk(x.empId, x.department, dv) && (!sv || (x.locations||{})[sv] > 0 || assignedTo(x.empId, sv)));
+  const dv = $("mDept").value, sv = $("mSite").value, ev = $("mEmp").value;
+  return monthDoc.summary.filter(x => (!ev || x.empId===ev) && deptOk(x.empId, x.department, dv) && (!sv || (x.locations||{})[sv] > 0 || assignedTo(x.empId, sv)));
 }
 function renderOverrides(){
   const names = Object.fromEntries((st.employees.employees||[]).map(e=>[e.id,e.name]));
@@ -656,13 +669,13 @@ function renderOverrides(){
 }
 async function download(ext){
   const m = $("monthPick").value; if (!m) return;
-  if (monthDoc && ($("mDept").value || $("mSite").value)) return downloadMonthFiltered(ext, m);
+  if (monthDoc && ($("mDept").value || $("mSite").value || $("mEmp").value)) return downloadMonthFiltered(ext, m);
   const blob = await readRaw(S.adminRepo, `reports/monthly/${m}.${ext}`, "blob");
   if (!blob){ toast("File not found"); return; }
   const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `attendance-${m}.${ext}`; a.click();
 }
 function downloadMonthFiltered(ext, m){
-  const fl = filterLabel("mDept","mSite"), tag = fl.replace(/[^A-Za-z0-9]+/g,"-").replace(/^-|-$/g,"");
+  const fl = filterLabel("mDept","mSite","mEmp"), tag = fl.replace(/[^A-Za-z0-9]+/g,"-").replace(/^-|-$/g,"");
   const lines = mSum.map(x => sumLine({...x, department:deptOf(x.empId, x.department), locations:Object.entries(x.locations||{}).map(([k,v])=>`${k} ${v}`).join(", ")}));
   const name = `attendance-${m}-${tag}.${ext}`;
   if (ext==="csv"){
@@ -692,8 +705,7 @@ function initRange(){
   const t = todayAddis();
   if (!$("rFrom").value){ $("rFrom").value = t.slice(0,8)+"01"; $("rTo").value = t; }
   const ev = $("rEmp").value;
-  $("rEmp").innerHTML = `<option value="">All employees</option>` + (st.employees.employees||[]).map(e=>`<option value="${esc(e.id)}">${esc(e.name)} (${esc(e.id)})</option>`).join("");
-  $("rEmp").value = ev; fillFilters("rDept","rLoc");
+  fillFilters("rDept","rLoc"); fillEmp("rEmp","rDept"); if (ev && !$("rEmp").value) $("rEmp").value = "";
 }
 document.querySelectorAll("#tab-range [data-q]").forEach(b => b.onclick = () => {
   const t = todayAddis(), wd = (new Date(t+"T12:00:00Z").getUTCDay()+6)%7; let f=t, to=t;
@@ -704,9 +716,10 @@ document.querySelectorAll("#tab-range [data-q]").forEach(b => b.onclick = () => 
   $("rFrom").value = f; $("rTo").value = to; showRange();
 });
 $("rShow").onclick = showRange;
-["dDept","dSite"].forEach(id => $(id).onchange = () => loadDay());
-["mDept","mSite"].forEach(id => $(id).onchange = () => loadMonth());
-["rDept","rLoc"].forEach(id => $(id).onchange = () => { if (rLabel) showRange(); });
+["dDept","dSite","dEmp"].forEach(id => $(id).onchange = () => loadDay());
+["mDept","mSite","mEmp"].forEach(id => $(id).onchange = () => loadMonth());
+$("rDept").onchange = () => { fillEmp("rEmp","rDept"); if (rLabel) showRange(); };
+["rLoc","rEmp"].forEach(id => $(id).onchange = () => { if (rLabel) showRange(); });
 
 function summarize(rows){
   const by = {};
