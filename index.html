@@ -27,6 +27,7 @@ h1{font-size:24px;margin:6px 0 8px}
 .btn{display:block;width:100%;border:0;border-radius:16px;font:inherit;font-weight:700;color:#fff;background:var(--brand);padding:22px;font-size:20px;margin-top:14px}
 .btn.out{background:var(--out)}.btn.sec{background:#fff;color:var(--ink);border:1px solid #cfd5df;font-weight:600;font-size:16px;padding:14px}
 .btn:disabled{opacity:.5}
+.langbtn{background:#fff;border:1px solid #cfd5df;border-radius:999px;padding:6px 14px;font:inherit;font-size:15px}
 .link{background:none;border:0;color:var(--brand);font:inherit;font-size:15px;margin:16px auto 0;display:block}
 textarea{width:100%;height:110px;border:1px solid #cfd5df;border-radius:12px;padding:10px;font:13px ui-monospace,Menlo,monospace}
 .err{color:var(--bad)}
@@ -51,25 +52,27 @@ textarea{width:100%;height:110px;border:1px solid #cfd5df;border-radius:12px;pad
 
 <!-- install guide (iPhone Safari, not yet on home screen) -->
 <section id="vInstall" class="hidden">
-  <h1>Install Attendance</h1>
-  <p class="muted">Add this app to your Home Screen first. Your enrollment is saved inside the Home Screen app, not in Safari.</p>
+  <div style="text-align:right"><button class="langbtn" data-lang>🌐</button></div>
+  <h1 data-t="w_install_title">Install Attendance</h1>
+  <p class="muted" data-t="w_install_text">Add this app to your Home Screen first.</p>
   <div class="card"><ol class="steps">
-    <li>Tap the <b>Share</b> button <svg class="share" viewBox="0 0 24 24" fill="none" stroke="#1d4ed8" stroke-width="2"><path d="M12 3v12M7 8l5-5 5 5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg> at the bottom of Safari.</li>
-    <li>Scroll down and tap <b>Add to Home Screen</b>, then <b>Add</b>.</li>
-    <li>Close Safari and open <b>Attendance</b> from your Home Screen.</li>
+    <li id="step1">Tap the <b>Share</b> button <svg class="share" viewBox="0 0 24 24" fill="none" stroke="#1d4ed8" stroke-width="2"><path d="M12 3v12M7 8l5-5 5 5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg> at the bottom of Safari.</li>
+    <li data-t="w_step2">Scroll down and tap <b>Add to Home Screen</b>, then <b>Add</b>.</li>
+    <li data-t="w_step3">Close Safari and open <b>Attendance</b> from your Home Screen.</li>
   </ol></div>
-  <button class="link" id="skipInstall">Continue in the browser anyway</button>
+  <button class="link" id="skipInstall" data-t="w_skip">Continue in the browser anyway</button>
 </section>
 
 <!-- enrollment -->
 <section id="vEnroll" class="hidden">
-  <h1>Set up attendance</h1>
-  <p class="muted">Ask your administrator for your enrollment QR code. This phone becomes your registered phone.</p>
-  <button class="btn" id="scanQr">Scan enrollment QR</button>
+  <div style="text-align:right"><button class="langbtn" data-lang>🌐</button></div>
+  <h1 data-t="enroll_title">Set up attendance</h1>
+  <p class="muted" data-t="enroll_text">Ask your administrator for your enrollment QR code.</p>
+  <button class="btn" id="scanQr" data-t="scan_qr">Scan enrollment QR</button>
   <div class="card">
-    <div class="small muted" style="margin-bottom:6px">Or paste the enrollment code</div>
+    <div class="small muted" style="margin-bottom:6px" data-t="or_paste">Or paste the enrollment code</div>
     <textarea id="code" placeholder="ATT1:..."></textarea>
-    <button class="btn sec" id="useCode">Use pasted code</button>
+    <button class="btn sec" id="useCode" data-t="use_pasted">Use pasted code</button>
   </div>
   <p class="err" id="enrollMsg"></p>
 </section>
@@ -80,21 +83,22 @@ textarea{width:100%;height:110px;border:1px solid #cfd5df;border-radius:12px;pad
   <h1 id="who" style="margin-top:2px"></h1>
   <div class="card clock"><div class="t" id="time">--:--:--</div><div id="date"></div><div class="muted small" id="eth"></div></div>
   <div class="card" id="today"></div>
-  <button class="btn" id="btnIn">CHECK IN</button>
-  <button class="btn out" id="btnOut">CHECK OUT</button>
-  <button class="btn sec" id="btnRefresh">⟳ Refresh</button>
-  <button class="btn sec" id="btnCal">⏰ Add reminders to my calendar</button>
-  <p class="small muted" style="text-align:center;margin-top:12px">Internet is needed when you check in or out.</p>
-  <div class="card rec"><b>Recent records</b><div id="recent" style="margin-top:6px"></div></div>
-  <button class="link" id="info">App info</button>
+  <button class="btn" id="btnIn" data-t="check_in">CHECK IN</button>
+  <button class="btn out" id="btnOut" data-t="check_out">CHECK OUT</button>
+  <button class="btn sec" id="btnRefresh" data-t="refresh">⟳ Refresh</button>
+  <button class="btn sec" id="btnCal" data-t="w_cal">⏰ Add reminders to my calendar</button>
+  <p class="small muted" style="text-align:center;margin-top:12px" data-t="w_need_net">Internet is needed when you check in or out.</p>
+  <div class="card rec"><b data-t="recent">Recent records</b><div id="recent" style="margin-top:6px"></div></div>
+  <button class="link" id="info" data-t="app_info">App info</button>
+  <button class="link" data-lang style="margin-top:4px">🌐</button>
 </section>
 </div>
 
 <div id="cam" class="hidden">
   <video id="video" playsinline muted autoplay></video>
   <div class="bar"><div id="camHint"></div>
-    <button class="btn" id="camShot">Take selfie</button>
-    <button class="link" id="camCancel" style="color:#fff">Cancel</button></div>
+    <button class="btn" id="camShot" data-t="take_selfie">Take selfie</button>
+    <button class="link" id="camCancel" style="color:#fff" data-t="cancel">Cancel</button></div>
 </div>
 <div id="busy" class="hidden"><div class="box"><div class="spin"></div><div id="busyText">Please wait…</div></div></div>
 <div id="dlg" class="hidden"><div class="box"><h2 id="dTitle"></h2><p id="dText"></p><div class="row" id="dBtns"></div></div></div>
@@ -106,17 +110,44 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt
 const LS = { get:k=>{ try{ return JSON.parse(localStorage.getItem("att_"+k)); }catch(e){ return null; } },
              set:(k,v)=>{ try{ localStorage.setItem("att_"+k, JSON.stringify(v)); }catch(e){} },
              del:k=>{ try{ localStorage.removeItem("att_"+k); }catch(e){} } };
-const VERSION = "web-1.2";
-const ETH_MONTHS = ["Meskerem","Tikimt","Hidar","Tahsas","Tir","Yekatit","Megabit","Miyazia","Ginbot","Sene","Hamle","Nehase","Pagume"];
+const VERSION = "web-1.3";
+/* texts: English, Amharic, Afaan Oromoo, Tigrinya (i18n.json, shared with the Android app) */
+let I18N = null, LANG = (()=>{ try{ return JSON.parse(localStorage.getItem("att_lang")) || "en"; }catch(e){ return "en"; } })();
+function T(key, ...a){
+  const all = (I18N && I18N.t) || {};
+  let s = (all[LANG] && all[LANG][key]) || (all.en && all.en[key]) || key;
+  a.forEach((v,i)=>{ s = s.split("{"+i+"}").join(v==null?"":String(v)); });
+  return s;
+}
+const ethMonth = i => ((I18N && I18N.months && (I18N.months[LANG]||I18N.months.en)) || [])[i] || "";
+const dayName = i => ((I18N && I18N.days && (I18N.days[LANG]||I18N.days.en)) || [])[i] || "";
+const langName = () => ((I18N && I18N.langs) || [["en","English"]]).find(l=>l[0]===LANG)?.[1] || "English";
+function applyTexts(){
+  document.documentElement.lang = LANG;
+  if (!I18N) return;
+  document.querySelectorAll("[data-t]").forEach(el => el.innerHTML = T(el.dataset.t));
+  const share = '<svg class="share" viewBox="0 0 24 24" fill="none" stroke="#1d4ed8" stroke-width="2"><path d="M12 3v12M7 8l5-5 5 5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>';
+  $("step1").innerHTML = T("w_step1", share);
+  document.querySelectorAll("[data-lang]").forEach(b => b.textContent = "🌐 " + langName());
+}
+async function pickLang(){
+  const langs = (I18N && I18N.langs) || [["en","English"]];
+  const v = await dialog("🌐 " + T("lang_title"), "", langs.map(([code,name])=>[name, code]), true);
+  if (!v) return;
+  LANG = v; try{ localStorage.setItem("att_lang", JSON.stringify(v)); }catch(e){}
+  applyTexts(); if (LS.get("enroll") && !$("vMain").classList.contains("hidden")) { render(); tick(); }
+}
 
 /* ------------------------------------------------------------ helpers */
 function show(v){ ["vInstall","vEnroll","vMain"].forEach(x=>$(x).classList.toggle("hidden", x!==v)); }
 function busy(t){ $("busyText").textContent=t; $("busy").classList.remove("hidden"); }
 function idle(){ $("busy").classList.add("hidden"); }
-function dialog(title, text, buttons=[["OK",true]]){
+function dialog(title, text, buttons=null, list=false){
+  buttons = buttons || [[T("ok"),true]];
   return new Promise(res=>{
     $("dTitle").textContent=title; $("dText").textContent=text; $("dBtns").innerHTML="";
-    buttons.forEach(([label,val],i)=>{ const b=document.createElement("button"); b.className="btn"+(i<buttons.length-1&&buttons.length>1?" sec":""); b.textContent=label;
+    $("dBtns").style.flexDirection = list ? "column" : "row";
+    buttons.forEach(([label,val],i)=>{ const b=document.createElement("button"); b.className="btn"+((list || (i<buttons.length-1&&buttons.length>1))?" sec":""); b.textContent=label;
       b.onclick=()=>{ $("dlg").classList.add("hidden"); res(val); }; $("dBtns").appendChild(b); });
     $("dlg").classList.remove("hidden");
   });
@@ -142,7 +173,7 @@ function ethiopian(iso){
   const d=new Date(iso+"T12:00:00Z"); const jdn=Math.floor(d.getTime()/86400000)+2440588; const ep=1723856;
   const r=((jdn-ep)%1461+1461)%1461, n=r%365+365*Math.floor(r/1460);
   const y=4*Math.floor((jdn-ep)/1461)+Math.floor(r/365)-Math.floor(r/1460);
-  return `${ETH_MONTHS[Math.floor(n/30)]} ${n%30+1}, ${y} (Ethiopian)`;
+  return T("eth_date", ethMonth(Math.floor(n/30)), n%30+1, y);
 }
 const toMin = s => { const [h,m]=s.split(":"); return +h*60+ +m; };
 const fmtMin = m => { m=((m%1440)+1440)%1440; return String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0"); };
@@ -156,9 +187,9 @@ async function gh(token, path, opts={}){
 const encPath = p => p.split("/").map(encodeURIComponent).join("/");
 async function readCompany(e){
   const r = await gh(e.token, `/repos/${e.inbox}/contents/public/company.json?t=${Date.now()}`, {accept:"application/vnd.github.raw+json"});
-  if (r.status===401) throw new Error("Upload key expired or wrong. Ask the admin to enroll this phone again.");
-  if (!r.ok) throw new Error("Could not load company settings (code "+r.status+").");
-  const c = await r.json(); if (!c.geofence && !(c.locations||[]).length) throw new Error("Company settings are incomplete. Ask the admin to save Company & rules.");
+  if (r.status===401) throw new Error(T("w_upload_401"));
+  if (!r.ok) throw new Error(T("company_download_failed"));
+  const c = await r.json(); if (!c.geofence && !(c.locations||[]).length) throw new Error(T("company_invalid"));
   return c;
 }
 /** Creates a file; returns GitHub's commit time (trusted clock) in ms. */
@@ -166,8 +197,8 @@ async function createFile(e, path, b64, message){
   const r = await gh(e.token, `/repos/${e.inbox}/contents/${encPath(path)}`, {method:"PUT", body:JSON.stringify({message, content:b64})});
   if (r.status===201 || r.status===200){ const j=await r.json(); return Date.parse(j.commit?.committer?.date) || Date.now(); }
   if (r.status===422) return null; // already exists
-  if (r.status===401) throw new Error("Upload key expired or wrong. Ask the admin to enroll this phone again.");
-  throw new Error("Upload failed (code "+r.status+"). Check the internet and try again.");
+  if (r.status===401) throw new Error(T("w_upload_401"));
+  throw new Error(T("w_upload_fail", r.status));
 }
 
 /* ------------------------------------------------------------ geofence */
@@ -197,16 +228,16 @@ function locate(c, lat, lng){
 /* ------------------------------------------------------------ location */
 function bestFix(maxAcc, onProgress){
   return new Promise((resolve, reject)=>{
-    if (!navigator.geolocation){ reject(new Error("This browser has no location.")); return; }
+    if (!navigator.geolocation){ reject(new Error(T("no_gps_text"))); return; }
     let best=null, done=false;
-    const finish = () => { if (done) return; done=true; navigator.geolocation.clearWatch(id); clearTimeout(tm); best?resolve(best):reject(new Error("No GPS signal. Move near a window or outside and try again.")); };
+    const finish = () => { if (done) return; done=true; navigator.geolocation.clearWatch(id); clearTimeout(tm); best?resolve(best):reject(new Error(T("no_gps_text"))); };
     const id = navigator.geolocation.watchPosition(p=>{
       if (!best || p.coords.accuracy < best.coords.accuracy) best=p;
       onProgress(Math.round(best.coords.accuracy));
       if (best.coords.accuracy <= maxAcc) finish();
     }, err=>{
       if (err.code===1){ done=true; navigator.geolocation.clearWatch(id); clearTimeout(tm);
-        reject(new Error("Location permission is off. On iPhone: Settings → Privacy & Security → Location Services → Safari Websites → While Using, and turn on Precise Location.")); }
+        reject(new Error(T("w_loc_perm"))); }
     }, {enableHighAccuracy:true, maximumAge:0, timeout:25000});
     const tm = setTimeout(finish, 25000);
   });
@@ -224,8 +255,8 @@ function closeCamera(){ if (stream) stream.getTracks().forEach(t=>t.stop()); str
 function takeSelfie(){
   return new Promise(async (resolve)=>{
     try{ await openCamera("user"); }
-    catch(e){ await dialog("Camera blocked","Allow camera access for this app, then try again.\n\niPhone: Settings → Safari → Camera → Allow."); resolve(null); return; }
-    $("camHint").textContent="Look at the camera. Your face must be clearly visible.";
+    catch(e){ await dialog(T("w_cam_blocked"),T("w_cam_text")); resolve(null); return; }
+    $("camHint").textContent=T("look_camera");
     $("camShot").classList.remove("hidden");
     $("camCancel").onclick=()=>{ closeCamera(); resolve(null); };
     $("camShot").onclick=()=>{
@@ -240,8 +271,8 @@ function takeSelfie(){
 function scanQr(){
   return new Promise(async (resolve)=>{
     try{ await openCamera("environment"); }
-    catch(e){ await dialog("Camera blocked","Allow camera access to scan the QR code, or paste the code instead."); resolve(null); return; }
-    $("camHint").textContent="Point the camera at the enrollment QR on the admin screen.";
+    catch(e){ await dialog(T("w_cam_blocked"),T("w_cam_scan_text")); resolve(null); return; }
+    $("camHint").textContent=T("w_qr_hint");
     $("camShot").classList.add("hidden");
     let stop=false;
     $("camCancel").onclick=()=>{ stop=true; closeCamera(); resolve(null); };
@@ -261,15 +292,15 @@ function scanQr(){
 /* ------------------------------------------------------------ enrollment */
 function parseCode(raw){
   const code=(raw||"").replace(/\s+/g,"");
-  if (!code.startsWith("ATT1:")) throw new Error("This is not an attendance enrollment code.");
-  let o; try{ o=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(code.slice(5)), ch=>ch.charCodeAt(0)))); }catch(e){ throw new Error("The code is damaged. Copy it again."); }
-  if (!o.inbox || !o.token || !o.empId || !o.key) throw new Error("Enrollment code is incomplete.");
+  if (!code.startsWith("ATT1:")) throw new Error(T("invalid_code"));
+  let o; try{ o=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(code.slice(5)), ch=>ch.charCodeAt(0)))); }catch(e){ throw new Error(T("invalid_code")); }
+  if (!o.inbox || !o.token || !o.empId || !o.key) throw new Error(T("code_incomplete"));
   return o;
 }
 async function enroll(raw){
   $("enrollMsg").textContent="";
   let e; try{ e=parseCode(raw); }catch(err){ $("enrollMsg").textContent=err.message; return; }
-  busy("Downloading company settings…");
+  busy(T("w_checking"));
   try{
     const c=await readCompany(e);
     const old=LS.get("enroll");
@@ -277,7 +308,7 @@ async function enroll(raw){
     LS.set("device", e.deviceId); LS.set("enroll", e); LS.set("company", c);
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(()=>{});
     idle(); startMain();
-  }catch(err){ idle(); $("enrollMsg").textContent=err.message.includes("fetch")?"No internet connection.":err.message; }
+  }catch(err){ idle(); $("enrollMsg").textContent=err.message.includes("fetch")?T("no_internet"):err.message; }
 }
 $("scanQr").onclick=async()=>{ const r=await scanQr(); if(r) enroll(r); };
 $("useCode").onclick=()=>enroll($("code").value);
@@ -292,7 +323,8 @@ function startMain(){
 function tick(){
   const c=LS.get("company")||{}; const tz=c.timezone||"Africa/Addis_Ababa"; const p=parts(Date.now(),tz);
   $("time").textContent=p.hms;
-  $("date").textContent=new Intl.DateTimeFormat("en-US",{timeZone:tz,weekday:"long",day:"numeric",month:"long",year:"numeric"}).format(new Date());
+  $("date").textContent = LANG==="en" ? new Intl.DateTimeFormat("en-US",{timeZone:tz,weekday:"long",day:"numeric",month:"long",year:"numeric"}).format(new Date())
+    : `${dayName(p.wd)}  ${p.date.slice(8,10)}/${p.date.slice(5,7)}/${p.date.slice(0,4)}`;
   $("eth").textContent=ethiopian(p.date);
 }
 function render(){
@@ -302,65 +334,66 @@ function render(){
   const todays=rec.filter(r=>parts(r.ts,tz).date===today.date).sort((a,b)=>a.ts-b.ts);
   const fin=todays.find(r=>r.type==="IN"), lout=[...todays].reverse().find(r=>r.type==="OUT");
   const s=c.schedule&&c.schedule[today.wd];
-  $("today").innerHTML=`<b>Today:</b> ${fin?"checked in "+parts(fin.ts,tz).hm+(fin.locName?" at "+esc(fin.locName):""):"not checked in"} · ${lout?"checked out "+parts(lout.ts,tz).hm:"not checked out"}`+
-    (s?`<div class="small muted">${s.on?`Working hours ${s.start} – ${s.end}`:"Today is not a working day"}</div>`:"");
+  $("today").innerHTML=`<b>${esc(T("today"))}</b> ${esc(fin?T("checked_in_at",parts(fin.ts,tz).hm)+(fin.locName?" "+T("at_place",fin.locName):""):T("not_checked_in"))} · ${esc(lout?T("checked_out_at",parts(lout.ts,tz).hm):T("not_checked_out"))}`+
+    (s?`<div class="small muted">${esc(s.on?T("working_hours",s.start,s.end):T("not_working_day"))}</div>`:"");
   $("recent").innerHTML = rec.length ? rec.slice(0,12).map(r=>{ const p=parts(r.ts,tz);
-    const d=new Intl.DateTimeFormat("en-US",{timeZone:tz,weekday:"short",day:"numeric",month:"short"}).format(new Date(r.ts));
-    const flags=[!r.inside?"outside area":"", r.clockOff?"phone clock wrong":""].filter(Boolean);
-    return `<div>${d} &nbsp;<b>${r.type==="IN"?"IN&nbsp;":"OUT"}</b> ${p.hm}${r.locName?` · ${esc(r.locName)}`:""} &nbsp;✓${flags.length?` <span class="err">⚠ ${flags.join(", ")}</span>`:""}</div>`; }).join("") : `<div class="muted">No records yet.</div>`;
+    const d = LANG==="en" ? new Intl.DateTimeFormat("en-US",{timeZone:tz,weekday:"short",day:"numeric",month:"short"}).format(new Date(r.ts))
+      : `${dayName(p.wd)} ${+p.date.slice(8,10)}/${+p.date.slice(5,7)}`;
+    const flags=[!r.inside?T("flag_outside"):"", r.clockOff?"⏱":""].filter(Boolean);
+    return `<div>${esc(d)} &nbsp;<b>${esc(r.type==="IN"?T("check_in"):T("check_out"))}</b> ${p.hm}${r.locName?` · ${esc(r.locName)}`:""} &nbsp;✓${flags.length?` <span class="err">⚠ ${esc(flags.join(", "))}</span>`:""}</div>`; }).join("") : `<div class="muted">${esc(T("no_records"))}</div>`;
 }
 function verdict(c, type, ts){
   const p=parts(ts, c.timezone||"Africa/Addis_Ababa"); const s=c.schedule&&c.schedule[p.wd];
-  if (!s || !s.on) return "Today is not a working day.";
+  if (!s || !s.on) return T("v_off");
   const st=toMin(s.start), en=toMin(s.end), m=p.min, g=+c.graceMinutes||0, ob=+c.checkInOpensMinutes||90, ca=+c.checkOutClosesMinutes||240;
   if (type==="IN"){
-    if (m < st-ob) return `Too early: check-in opens at ${fmtMin(st-ob)}.`;
-    if (m > en) return "Check-in time is over for today.";
-    if (m > st+g) return `Late by ${m-st} min (start ${s.start}).`;
-    return "On time. Have a good day!";
+    if (m < st-ob) return T("v_early", fmtMin(st-ob));
+    if (m > en) return T("v_in_over");
+    if (m > st+g) return T("v_late", m-st, s.start);
+    return T("v_on_time");
   }
-  if (m < st) return "Check-out is before the working day starts.";
-  if (m < en) return `Early leave: ${en-m} min before ${s.end}.`;
-  if (m > en+ca) return "Check-out time is over for today.";
-  return "Checked out. Thank you!";
+  if (m < st) return T("v_out_before");
+  if (m < en) return T("v_early_leave", en-m, s.end);
+  if (m > en+ca) return T("v_out_over");
+  return T("v_out_ok");
 }
 
 let working=false;
 async function punch(type){
   if (working) return; working=true; $("btnIn").disabled=$("btnOut").disabled=true;
   try{ await doPunch(type); }
-  catch(err){ idle(); closeCamera(); await dialog("Not saved", err.message.includes("fetch")||err.name==="TypeError" ? "No internet connection. On iPhone, check-in needs internet. Try again when you're online." : err.message); }
+  catch(err){ idle(); closeCamera(); await dialog(T("w_not_saved"), err.message.includes("fetch")||err.name==="TypeError" ? T("w_no_net_short") : err.message); }
   finally{ working=false; $("btnIn").disabled=$("btnOut").disabled=false; render(); }
 }
 async function doPunch(type){
   const e=LS.get("enroll");
-  if (!navigator.onLine){ await dialog("No internet","Check-in and check-out on iPhone need an internet connection. Turn on mobile data or Wi-Fi and try again."); return; }
-  busy("Checking company settings…");
+  if (!navigator.onLine){ await dialog(T("w_no_net_title"),T("w_no_net_text")); return; }
+  busy(T("w_checking"));
   let c; try{ c=await readCompany(e); LS.set("company",c); }catch(err){ idle(); throw err; }
   const tz=c.timezone||"Africa/Addis_Ababa";
   const rec=LS.get("records")||[]; const today=parts(Date.now(),tz).date;
   const prevIn=rec.filter(r=>r.type==="IN" && parts(r.ts,tz).date===today).sort((a,b)=>a.ts-b.ts)[0];
   idle();
-  if (type==="IN" && prevIn && !await choice("Already checked in",`You checked in at ${parts(prevIn.ts,tz).hm}. Check in again?`,"Yes","No")) return;
-  if (type==="OUT" && !prevIn && !await choice("No check-in today","You have not checked in today. Check out anyway?","Check out","Cancel")) return;
+  if (type==="IN" && prevIn && !await choice(T("already_in_title"),T("already_in_text",T("you"),parts(prevIn.ts,tz).hm),T("yes"),T("no"))) return;
+  if (type==="OUT" && !prevIn && !await choice(T("no_in_title"),T("no_in_text",T("you")),T("check_out_btn"),T("cancel"))) return;
 
-  busy("Getting your location… stay still.");
+  busy(T("gps_wait"));
   const maxAcc=+c.maxAccuracy||50;
-  const pos=await bestFix(maxAcc, a=>$("busyText").textContent=`Getting your location… ±${a} m`).catch(err=>{ idle(); throw err; });
+  const pos=await bestFix(maxAcc, a=>$("busyText").textContent=T("gps_acc",a)).catch(err=>{ idle(); throw err; });
   idle();
   const lat=pos.coords.latitude, lng=pos.coords.longitude, acc=pos.coords.accuracy;
-  if (acc > maxAcc){ await dialog("GPS signal is weak",`Accuracy is ±${Math.round(acc)} m but ±${maxAcc} m is needed. Move near a window or outside and try again.\n\nOn iPhone, make sure Precise Location is on for this app.`); return; }
+  if (acc > maxAcc){ await dialog(T("weak_title"),T("weak_text",Math.round(acc),maxAcc)); return; }
   const spot=locate(c, lat, lng); const inside=spot.inside, dist=spot.dist, placeName=spot.place?spot.place.name:"company";
-  if (!inside && !await choice("Outside company locations",`You are about ${Math.round(dist)} m from the nearest location (${placeName}). Check-in and check-out only count inside a company location.\n\nSave this record anyway so the admin can review it?`,"Save anyway","Cancel")) return;
+  if (!inside && !await choice(T("outside_title"),T("outside_text",Math.round(dist),placeName),T("save_anyway"),T("cancel"))) return;
   if (type==="OUT" && inside && prevIn && prevIn.loc && spot.place && prevIn.loc!==spot.place.id &&
-      !await choice("Different location",`You checked in at ${prevIn.locName} today, but you are now at ${placeName}. Check-out must be at the same location as check-in, so this check-out will not count.\n\nSave it anyway?`,"Save anyway","Cancel")) return;
+      !await choice(T("diff_loc_title"),T("diff_loc_text",prevIn.locName,placeName),T("save_anyway"),T("cancel"))) return;
 
   let selfie=null;
   if (c.requireSelfie!==false){
     selfie=await takeSelfie();
-    if (!selfie){ await dialog("Cancelled","A selfie is required to check in or out."); return; }
+    if (!selfie){ await dialog(T("w_cancelled"),T("w_cancelled_selfie")); return; }
   }
-  busy("Saving…");
+  busy(T("w_saving"));
   const ts=Date.now(); const day=parts(ts,tz).date; const base=`${e.empId}_${ts}_${type}`;
   const p={ v:1, empId:e.empId, type, ts, lat:lat.toFixed(7), lng:lng.toFixed(7), acc:Math.round(acc), gpsTime:Math.round(pos.timestamp),
             mock:false, autoTime:false, deviceId:e.deviceId, selfie:selfie?`selfies/${day}/${base}.jpg`:"",
@@ -373,16 +406,16 @@ async function doPunch(type){
   const clockOff = serverTime && Math.abs(serverTime-ts) > 3*60000;
   rec.unshift({type, ts, inside, clockOff, loc:p.loc, locName:p.locName}); LS.set("records", rec.slice(0,60));
   idle();
-  let msg=verdict(c,type,ts)+(inside?"":"\n\nSaved as OUTSIDE company locations.");
-  if (clockOff) msg+="\n\n⚠ Your phone clock is wrong, so this record will be rejected. Turn on Settings → General → Date & Time → Set Automatically, then check in again.";
-  await dialog((type==="IN"?"Checked in ":"Checked out ")+parts(ts,tz).hm+(inside?" · "+placeName:""), msg);
+  let msg=verdict(c,type,ts)+(inside?"":"\n\n"+T("saved_outside"));
+  if (clockOff) msg+="\n\n"+T("w_clock_wrong");
+  await dialog((type==="IN"?T("checked_in_title",parts(ts,tz).hm):T("checked_out_title",parts(ts,tz).hm))+(inside?" · "+placeName:""), msg);
 }
 $("btnRefresh").onclick=async()=>{
-  const b=$("btnRefresh"); b.disabled=true; b.textContent="Refreshing…";
+  const b=$("btnRefresh"); b.disabled=true; b.textContent=T("refreshing");
   try{ const c=await readCompany(LS.get("enroll")); LS.set("company",c); render();
-       await dialog("Updated", `${places(c).length} location(s): ${places(c).map(p=>p.name).join(", ")}`); }
-  catch(err){ await dialog("Not updated", err.name==="TypeError"?"No internet connection.":err.message); }
-  finally{ b.disabled=false; b.textContent="⟳ Refresh"; }
+       await dialog(T("w_updated"), T("w_locs", places(c).length, places(c).map(p=>p.name).join(", "))); }
+  catch(err){ await dialog(T("w_not_updated"), err.name==="TypeError"?T("no_internet"):err.message); }
+  finally{ b.disabled=false; b.textContent=T("refresh"); }
 };
 /* iPhone web apps can't show notifications without a server, so reminders go into the phone's Calendar */
 function buildIcs(c){
@@ -400,22 +433,22 @@ function buildIcs(c){
     const d = new Date(Date.parse(today+"T12:00:00Z") + k*86400000).toISOString().slice(0,10);
     const wd = (new Date(d+"T12:00:00Z").getUTCDay()+6)%7, s = c.schedule && c.schedule[wd];
     if (!s || !s.on) continue;
-    for (const [kind, hm, title, desc] of [["in", s.start, "Check in (Attendance)", `Work starts at ${s.start}. Open Attendance and tap CHECK IN.`],
-                                           ["out", s.end, "Check out (Attendance)", `Work ends at ${s.end}. Open Attendance and tap CHECK OUT before you leave.`]]){
+    for (const [kind, hm, title, desc] of [["in", s.start, T("w_cal_in"), T("rem_in_b", s.start)],
+                                           ["out", s.end, T("w_cal_out"), T("rem_out_b", s.end, "")]]){
       const t = at(d, hm);
       ev.push(["BEGIN:VEVENT", `UID:att-${kind}-${wd}@attendance`, `DTSTAMP:${stamp}`, `DTSTART:${utc(t)}`, `DTEND:${utc(new Date(t.getTime()+5*60000))}`,
         "RRULE:FREQ=WEEKLY", `SUMMARY:${title}`, `DESCRIPTION:${desc}`, "TRANSP:TRANSPARENT",
         "BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${title}`, `TRIGGER:-PT${n}M`, "END:VALARM",
-        ...(kind==="out" ? ["BEGIN:VALARM","ACTION:DISPLAY","DESCRIPTION:Did you check out?","TRIGGER:PT15M","END:VALARM"] : []),
+        ...(kind==="out" ? ["BEGIN:VALARM","ACTION:DISPLAY",`DESCRIPTION:${T("w_cal_did")}`,"TRIGGER:PT15M","END:VALARM"] : []),
         "END:VEVENT"].join("\r\n"));
     }
   }
   return ["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//ADDISERP//Attendance//EN","CALSCALE:GREGORIAN","METHOD:PUBLISH", ...ev, "END:VCALENDAR"].join("\r\n");
 }
 $("btnCal").onclick=async()=>{
-  const c = LS.get("company"); if (!c){ await dialog("Not ready","Tap Refresh first."); return; }
+  const c = LS.get("company"); if (!c){ await dialog(T("w_not_ready"),T("w_tap_refresh")); return; }
   const ics = buildIcs(c), n = +(c.reminderMinutes ?? 10);
-  const ok = await choice("Calendar reminders", `This adds weekly events to your phone's Calendar for each working day, with an alert ${n} min before start and end of work, and a second alert 15 min after the end.\n\nOn the next screen tap “Add All”.`, "Continue", "Cancel");
+  const ok = await choice(T("w_cal_title"), T("w_cal_text", n), T("w_continue"), T("cancel"));
   if (!ok) return;
   if (isIOS){ location.href = "data:text/calendar;charset=utf-8," + encodeURIComponent(ics); return; }
   const file = new File([ics], "attendance-reminders.ics", {type:"text/calendar"});
@@ -428,21 +461,26 @@ $("btnIn").onclick=()=>punch("IN");
 $("btnOut").onclick=()=>punch("OUT");
 $("info").onclick=async()=>{
   const e=LS.get("enroll");
-  const again=await choice("App info",`Employee: ${e.name} (${e.empId})\nCompany: ${(LS.get("company")||{}).name||e.company}\nPhone ID: ${e.deviceId}\nApp version: ${VERSION}`,"Enroll again","Close");
-  if (again && await choice("Enroll again?","Use this only when the admin gives you a new enrollment code.","Enroll again","Cancel")){ LS.del("enroll"); clearInterval(tickH); show("vEnroll"); }
+  const again=await choice(T("app_info"),T("info_text",e.name,e.empId,(LS.get("company")||{}).name||e.company,e.deviceId,VERSION,"–"),T("enroll_again"),T("close"));
+  if (again && await choice(T("enroll_again_q"),T("enroll_again_text"),T("enroll_again"),T("cancel"))){ LS.del("enroll"); clearInterval(tickH); show("vEnroll"); }
 };
 
 /* ------------------------------------------------------------ start */
 const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform==="MacIntel" && navigator.maxTouchPoints>1);
 const standalone = window.navigator.standalone===true || matchMedia("(display-mode: standalone)").matches;
 $("skipInstall").onclick=()=>{ LS.set("skipInstall",true); boot(); };
+document.querySelectorAll("[data-lang]").forEach(b => b.onclick = pickLang);
 function boot(){
   if (!window.isSecureContext || !crypto.subtle){ document.body.innerHTML="<p style='padding:20px'>Open this app from its https:// link.</p>"; return; }
   if (isIOS && !standalone && !LS.get("skipInstall") && !LS.get("enroll")) { show("vInstall"); return; }
   if (!LS.get("enroll")) { show("vEnroll"); return; }
   startMain();
 }
-boot();
+fetch("i18n.json").then(r=>r.json()).then(j=>{ I18N=j; }).catch(()=>{}).finally(async ()=>{
+  applyTexts();
+  boot();
+  if (I18N && !localStorage.getItem("att_lang") && !LS.get("enroll")) await pickLang();
+});
 </script>
 </body>
 </html>
