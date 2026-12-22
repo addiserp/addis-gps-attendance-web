@@ -110,7 +110,7 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt
 const LS = { get:k=>{ try{ return JSON.parse(localStorage.getItem("att_"+k)); }catch(e){ return null; } },
              set:(k,v)=>{ try{ localStorage.setItem("att_"+k, JSON.stringify(v)); }catch(e){} },
              del:k=>{ try{ localStorage.removeItem("att_"+k); }catch(e){} } };
-const VERSION = "web-1.3";
+const VERSION = "web-1.4";
 /* texts: English, Amharic, Afaan Oromoo, Tigrinya (i18n.json, shared with the Android app) */
 let I18N = null, LANG = (()=>{ try{ return JSON.parse(localStorage.getItem("att_lang")) || "en"; }catch(e){ return "en"; } })();
 function T(key, ...a){
@@ -190,7 +190,23 @@ async function readCompany(e){
   if (r.status===401) throw new Error(T("w_upload_401"));
   if (!r.ok) throw new Error(T("company_download_failed"));
   const c = await r.json(); if (!c.geofence && !(c.locations||[]).length) throw new Error(T("company_invalid"));
+  if ((c.shifts||[]).length){      // my shift is in the employee list
+    const old = LS.get("company")||{}; c.myShift = old.myShift||"";
+    try{ const q = await gh(e.token, `/repos/${e.inbox}/contents/public/employees.json?t=${Date.now()}`, {accept:"application/vnd.github.raw+json"});
+      if (q.ok) c.myShift = ((await q.json()).find(x=>x.id===e.empId)||{}).shift || ""; }catch(err){}
+  }
   return c;
+}
+/** Working hours of my shift, or the normal hours: weekday -> {on,start,end}. */
+const hoursOf = c => ((c.shifts||[]).find(s=>c.myShift && s.id===c.myShift)||c).schedule || {};
+const endMinOf = s => toMin(s.end) <= toMin(s.start) ? toMin(s.end)+1440 : toMin(s.end);
+/** The work day of a moment. After midnight it is still yesterday while yesterday's shift (or its check-out time)
+    is running. Same rule as the report engine. Returns {date, wd, min}, min counted from that day's midnight. */
+function workDay(c, ts, type="OUT"){
+  const p = parts(ts, c.timezone||"Africa/Addis_Ababa"), wd = (p.wd+6)%7, s = hoursOf(c)[wd];
+  if (s && s.on && p.min+1440 <= endMinOf(s) + (type==="IN" ? 0 : (+c.checkOutClosesMinutes||240)))
+    return {date:new Date(Date.parse(p.date+"T12:00:00Z")-86400000).toISOString().slice(0,10), wd, min:p.min+1440};
+  return {date:p.date, wd:p.wd, min:p.min};
 }
 /** Creates a file; returns GitHub's commit time (trusted clock) in ms. */
 async function createFile(e, path, b64, message){
@@ -330,10 +346,10 @@ function tick(){
 function render(){
   const e=LS.get("enroll"), c=LS.get("company")||{}, tz=c.timezone||"Africa/Addis_Ababa";
   $("company").textContent=c.name||e.company||""; $("who").textContent=`${e.name}  ·  ${e.empId}`;
-  const rec=LS.get("records")||[]; const today=parts(Date.now(),tz);
-  const todays=rec.filter(r=>parts(r.ts,tz).date===today.date).sort((a,b)=>a.ts-b.ts);
+  const rec=LS.get("records")||[]; const today=workDay(c,Date.now());
+  const todays=rec.filter(r=>workDay(c,r.ts,r.type).date===today.date).sort((a,b)=>a.ts-b.ts);
   const fin=todays.find(r=>r.type==="IN"), lout=[...todays].reverse().find(r=>r.type==="OUT");
-  const s=c.schedule&&c.schedule[today.wd];
+  const s=hoursOf(c)[today.wd];
   $("today").innerHTML=`<b>${esc(T("today"))}</b> ${esc(fin?T("checked_in_at",parts(fin.ts,tz).hm)+(fin.locName?" "+T("at_place",fin.locName):""):T("not_checked_in"))} · ${esc(lout?T("checked_out_at",parts(lout.ts,tz).hm):T("not_checked_out"))}`+
     (s?`<div class="small muted">${esc(s.on?T("working_hours",s.start,s.end):T("not_working_day"))}</div>`:"");
   $("recent").innerHTML = rec.length ? rec.slice(0,12).map(r=>{ const p=parts(r.ts,tz);
@@ -343,9 +359,9 @@ function render(){
     return `<div>${esc(d)} &nbsp;<b>${esc(r.type==="IN"?T("check_in"):T("check_out"))}</b> ${p.hm}${r.locName?` · ${esc(r.locName)}`:""} &nbsp;✓${flags.length?` <span class="err">⚠ ${esc(flags.join(", "))}</span>`:""}</div>`; }).join("") : `<div class="muted">${esc(T("no_records"))}</div>`;
 }
 function verdict(c, type, ts){
-  const p=parts(ts, c.timezone||"Africa/Addis_Ababa"); const s=c.schedule&&c.schedule[p.wd];
+  const p=workDay(c, ts, type); const s=hoursOf(c)[p.wd];
   if (!s || !s.on) return T("v_off");
-  const st=toMin(s.start), en=toMin(s.end), m=p.min, g=+c.graceMinutes||0, ob=+c.checkInOpensMinutes||90, ca=+c.checkOutClosesMinutes||240;
+  const st=toMin(s.start), en=endMinOf(s), m=p.min, g=+c.graceMinutes||0, ob=+c.checkInOpensMinutes||90, ca=+c.checkOutClosesMinutes||240;
   if (type==="IN"){
     if (m < st-ob) return T("v_early", fmtMin(st-ob));
     if (m > en) return T("v_in_over");
@@ -371,8 +387,8 @@ async function doPunch(type){
   busy(T("w_checking"));
   let c; try{ c=await readCompany(e); LS.set("company",c); }catch(err){ idle(); throw err; }
   const tz=c.timezone||"Africa/Addis_Ababa";
-  const rec=LS.get("records")||[]; const today=parts(Date.now(),tz).date;
-  const prevIn=rec.filter(r=>r.type==="IN" && parts(r.ts,tz).date===today).sort((a,b)=>a.ts-b.ts)[0];
+  const rec=LS.get("records")||[]; const today=workDay(c,Date.now(),type).date;
+  const prevIn=rec.filter(r=>r.type==="IN" && workDay(c,r.ts,"IN").date===today).sort((a,b)=>a.ts-b.ts)[0];
   idle();
   if (type==="IN" && prevIn && !await choice(T("already_in_title"),T("already_in_text",T("you"),parts(prevIn.ts,tz).hm),T("yes"),T("no"))) return;
   if (type==="OUT" && !prevIn && !await choice(T("no_in_title"),T("no_in_text",T("you")),T("check_out_btn"),T("cancel"))) return;
@@ -431,11 +447,11 @@ function buildIcs(c){
   const today = parts(Date.now(), tz).date;
   for (let k=0; k<7; k++){
     const d = new Date(Date.parse(today+"T12:00:00Z") + k*86400000).toISOString().slice(0,10);
-    const wd = (new Date(d+"T12:00:00Z").getUTCDay()+6)%7, s = c.schedule && c.schedule[wd];
+    const wd = (new Date(d+"T12:00:00Z").getUTCDay()+6)%7, s = hoursOf(c)[wd];
     if (!s || !s.on) continue;
     for (const [kind, hm, title, desc] of [["in", s.start, T("w_cal_in"), T("rem_in_b", s.start)],
                                            ["out", s.end, T("w_cal_out"), T("rem_out_b", s.end, "")]]){
-      const t = at(d, hm);
+      const t = new Date(at(d, hm).getTime() + (kind==="out" && endMinOf(s)>1440 ? 86400000 : 0));
       ev.push(["BEGIN:VEVENT", `UID:att-${kind}-${wd}@attendance`, `DTSTAMP:${stamp}`, `DTSTART:${utc(t)}`, `DTEND:${utc(new Date(t.getTime()+5*60000))}`,
         "RRULE:FREQ=WEEKLY", `SUMMARY:${title}`, `DESCRIPTION:${desc}`, "TRANSP:TRANSPARENT",
         "BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${title}`, `TRIGGER:-PT${n}M`, "END:VALARM",

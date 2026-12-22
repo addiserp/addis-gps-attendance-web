@@ -102,6 +102,7 @@ code,.mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px}
     <div class="small muted" id="dayInfo" style="margin-top:8px"></div>
   </div>
   <div class="tiles" id="dayTiles"></div>
+  <div class="card hidden" id="otBar"></div>
   <div class="card"><div class="tbl"><table id="dayTable"></table></div></div>
 </section>
 
@@ -169,7 +170,7 @@ code,.mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px}
   </div>
   <div class="card">
     <h2>Import employees from Excel or CSV</h2>
-    <div class="small muted" style="margin-bottom:8px">One row per employee. Columns: <b>Employee ID</b> (e.g. occ-000234; left empty = automatic), <b>Full name</b>, Department, Phone, Start date, Supervisor (yes/no), Locations (names, separated by commas). Employees whose ID already exists are updated; their registered phone is kept.</div>
+    <div class="small muted" style="margin-bottom:8px">One row per employee. Columns: <b>Employee ID</b> (e.g. occ-000234; left empty = automatic), <b>Full name</b>, Department, Phone, Start date, Supervisor (yes/no), Locations (names, separated by commas), Shift (name; empty = normal hours). Employees whose ID already exists are updated; their registered phone is kept.</div>
     <div class="row">
       <label style="flex:2">Excel or CSV file<input type="file" id="iFile" accept=".xlsx,.xls,.csv"></label>
       <button class="btn" id="iTpl">Download template</button>
@@ -234,9 +235,28 @@ code,.mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px}
       <label style="flex-direction:row;align-items:center;gap:8px;color:var(--ink)"><input type="checkbox" id="cSelfie"> Selfie required</label>
       <label style="flex-direction:row;align-items:center;gap:8px;color:var(--ink)" title="Android app 1.0.6 or newer. Turn on once every Android phone has the new app."><input type="checkbox" id="cLive"> Live face check required (Android)</label>
     </div>
-    <h3>Working days and hours</h3>
+    <h3>Normal working days and hours</h3>
     <div style="overflow-x:auto;max-width:100%"><table class="sched" style="width:auto" id="schedTable"></table></div>
+    <label style="max-width:260px;margin-top:8px">Break taken off the hours (min per day)<input type="number" id="cBreak" min="0" max="240" style="width:110px"></label>
     <p class="small muted">An employee is <b>late</b> when check-in is after start + grace, and <b>early leave</b> when check-out is before the end time. Punches outside the allowed window are rejected.</p>
+    <h3>Shifts</h3>
+    <p class="small muted">Only for people who don't work the normal hours above. Choose each person's shift under Employees → Edit, or in the Excel import. A shift that ends the next morning (e.g. 20:00–05:00) counts for the day it starts.</p>
+    <div id="shiftList"></div>
+    <button class="btn" id="shiftAdd">+ Add shift</button>
+    <h3>Overtime</h3>
+    <label style="flex-direction:row;align-items:center;gap:8px;color:var(--ink)"><input type="checkbox" id="oOn"> Calculate overtime</label>
+    <div id="oBox" style="margin-top:8px">
+      <label style="flex-direction:row;align-items:center;gap:8px;color:var(--ink);margin-bottom:8px"><input type="checkbox" id="oNeed"> Overtime counts only after HR approves it</label>
+      <div class="row">
+        <label>Ignore overtime shorter than (min)<input type="number" id="oMin" min="0" max="240" style="width:110px"></label>
+        <label>Weekly rest day<select id="oRest"></select></label>
+        <label>Day rate ×<input type="number" step="0.05" min="1" id="oRday" style="width:90px"></label>
+        <label>Night rate × (22:00–06:00)<input type="number" step="0.05" min="1" id="oRnight" style="width:90px"></label>
+        <label>Rest day rate ×<input type="number" step="0.05" min="1" id="oRrest" style="width:90px"></label>
+        <label>Public holiday rate ×<input type="number" step="0.05" min="1" id="oRholiday" style="width:90px"></label>
+      </div>
+      <p class="small muted">The starting rates are those of Labour Proclamation 1156/2019. Overtime is the time after the shift ends; coming early doesn't count. On the rest day and on holidays all hours worked count. Days over the legal limit of 4 hours are marked.</p>
+    </div>
     <div class="small muted" style="margin-bottom:8px">Changes apply from today. Days that are already over keep the rules they had.</div>
     <button class="btn primary" id="cSave">Save company, locations &amp; rules</button> <span class="small" id="cMsg"></span>
   </div>
@@ -405,7 +425,7 @@ const writeJSON = async (repo, path, obj, msg) => {
   await writeFile(repo, path, utf8ToB64(JSON.stringify(obj, null, 2)+"\n"), msg);
   // supervisors' phones need the employee list (names and roles only)
   if (repo===S.adminRepo && path==="config/employees.json" && S.inboxRepo){
-    const pub = (obj.employees||[]).map(e=>({id:e.id, name:e.name, department:e.department||"", active:e.active!==false, role:e.role||"employee", locations:e.locations||[]}));
+    const pub = (obj.employees||[]).map(e=>({id:e.id, name:e.name, department:e.department||"", active:e.active!==false, role:e.role||"employee", locations:e.locations||[], ...(e.shift?{shift:e.shift}:{})}));
     await writeFile(S.inboxRepo, "public/employees.json", utf8ToB64(JSON.stringify(pub, null, 1)+"\n"), "Update employee list for supervisors");
   }
 };
@@ -503,6 +523,25 @@ const rowOk = (r, dv, sv) => deptOk(r.empId, r.department, dv) && (!sv || (r.loc
 const filterLabel = (dId, sId, eId) => [$(dId).value ? ($(dId).value===NO_DEPT ? "No department" : $(dId).value) : "", $(sId).value,
   eId && $(eId).value ? ($(eId).selectedOptions[0]?.textContent||$(eId).value) : ""].filter(Boolean).join(" · ");
 
+/* ------------------------------------------------------------------ OVERTIME */
+const OT_STATE = {approved:["Approved","s-ok"], refused:["Refused","s-grey"], waiting:["Waiting","s-warn"], auto:["Counted","s-ok"]};
+const OT_KIND = {day:"day", night:"night", rest:"rest day", holiday:"holiday"};
+const h2 = m => String(Math.round(m/6)/10);
+const ptime = p => p ? p.time + (p.nextDay?" +1":"") : "";
+function otCell(r){
+  if (!r.ot) return "";
+  const [t,c] = OT_STATE[r.ot.state], cut = r.ot.state==="approved" && r.ot.countedMin!==r.ot.min;
+  return `<b>${h2(cut?r.ot.countedMin:r.ot.min)} h</b>${cut?` <span class="small muted">of ${h2(r.ot.min)}</span>`:""} <span class="pill ${c}">${t}</span>${r.ot.overLimit?' <span class="small warnc" title="Legal limit is 4 hours a day">over 4 h</span>':""}`;
+}
+const otParts = o => Object.entries(o).filter(([k,v])=>v).map(([k,v])=>`${h2(v)} h ${OT_KIND[k]}`).join(", ");
+/** items: [{empId,date,minutes}]; minutes null = undecided again */
+async function saveOvertime(items, label){
+  const doc = (await readRaw(S.adminRepo, "config/overtime.json").catch(()=>null)) || {approvals:[]};
+  const key = o => o.empId+"|"+o.date, now = new Date().toISOString(), drop = new Set(items.map(key));
+  doc.approvals = (doc.approvals||[]).filter(o=>!drop.has(key(o))).concat(items.filter(o=>o.minutes!=null).map(o=>({...o, by:"admin", saved:now})));
+  await writeJSON(S.adminRepo, "config/overtime.json", doc, label);
+  toast("Saved. The report will update in about a minute.", 5000);
+}
 async function loadDay(){
   if (!st.connected) return;
   const d = $("dayPick").value;
@@ -529,11 +568,20 @@ async function loadDay(){
     ["At work / not in",c(["AT_WORK","NOT_IN_YET"]),""],["On leave",c(["LEAVE","SICK","PERMISSION"]),""],["Flagged punches",flagged, flagged?"err":""],
     ["Suspicious",rows.reduce((a,r)=>a+(r.warnings||0),0), rows.some(r=>r.warnings)?"warnc":""],["Recorded by foreman",rows.filter(r=>r.recordedBy).length,""]];
   $("dayTiles").innerHTML = tiles.map(([t,n,cl])=>`<div class="tile"><div class="n ${cl}">${n}</div><div class="t">${t}</div></div>`).join("");
-  $("dayTable").innerHTML = `<tr><th>Employee</th><th>Status</th><th>Location</th><th>Check-in</th><th>Check-out</th><th>Late</th><th>Early</th><th>Worked</th><th>Flags</th><th>Note</th></tr>` +
-    rows.map((r,i)=>`<tr class="click" data-i="${i}"><td><b>${esc(r.name)}</b><div class="small muted">${esc(r.empId)} · ${esc(deptOf(r.empId, r.department))}</div></td>
-      <td>${pill(r.status)}</td><td class="small">${esc(r.location||"")}</td><td>${esc(r.in?.time||"")}</td><td>${esc(r.out?.time||"")}</td><td>${mins(r.lateMin)}</td><td>${mins(r.earlyMin)}</td>
-      <td>${hrs(r.workedMin)}</td><td>${flagPills(r)}</td><td class="small">${esc(noteOf(r))}</td></tr>`).join("");
-  if (!rows.length) $("dayTable").innerHTML += `<tr><td colspan="10" class="muted">No employees match these filters.</td></tr>`;
+  $("dayTable").innerHTML = `<tr><th>Employee</th><th>Status</th><th>Location</th><th>Check-in</th><th>Check-out</th><th>Late</th><th>Early</th><th>Worked</th>${rows.some(r=>r.ot)?"<th>Overtime</th>":""}<th>Flags</th><th>Note</th></tr>` +
+    rows.map((r,i)=>`<tr class="click" data-i="${i}"><td><b>${esc(r.name)}</b><div class="small muted">${esc([r.empId, deptOf(r.empId, r.department), r.shift].filter(Boolean).join(" · "))}</div></td>
+      <td>${pill(r.status)}</td><td class="small">${esc(r.location||"")}</td><td>${esc(ptime(r.in))}</td><td>${esc(ptime(r.out))}</td><td>${mins(r.lateMin)}</td><td>${mins(r.earlyMin)}</td>
+      <td>${hrs(r.workedMin)}</td>${rows.some(x=>x.ot)?`<td>${otCell(r)}</td>`:""}<td>${flagPills(r)}</td><td class="small">${esc(noteOf(r))}</td></tr>`).join("");
+  const wait = rows.filter(r=>r.ot && r.ot.state==="waiting");
+  $("otBar").classList.toggle("hidden", !wait.length);
+  $("otBar").innerHTML = wait.length ? `<b>${wait.length}</b> employee(s) shown have overtime waiting for approval (${h2(wait.reduce((a,r)=>a+r.ot.min,0))} h). <button class="btn small primary" id="otAll">Approve all shown</button> <span class="small muted">or open one employee to change or refuse it.</span>` : "";
+  if (wait.length) $("otAll").onclick = async () => {
+    if (!confirm(`Approve ${h2(wait.reduce((a,r)=>a+r.ot.min,0))} hours of overtime for ${wait.length} employee(s) on ${d}?`)) return;
+    $("otAll").disabled = true;
+    try{ await saveOvertime(wait.map(r=>({empId:r.empId, date:r.date, minutes:r.ot.min})), `Approve overtime ${d} (${wait.length})`); $("otBar").classList.add("hidden"); }
+    catch(e){ toast(e.message, 6000); $("otAll").disabled = false; }
+  };
+  if (!rows.length) $("dayTable").innerHTML += `<tr><td colspan="11" class="muted">No employees match these filters.</td></tr>`;
   $("dayTable").querySelectorAll("tr.click").forEach(tr => tr.onclick = () => openDetail(rows[+tr.dataset.i]));
 }
 
@@ -562,6 +610,9 @@ async function openDetail(r){
     ${r.note?`<p class="small">${esc(r.note)}</p>`:""}
     <div id="dmap"></div>
     <h3>Punches (${r.punches.length})</h3><div id="dPunches">${r.punches.length?"":"<p class='muted'>No punches this day.</p>"}</div>
+    ${r.ot?`<h3>Overtime</h3><p class="small">${esc(otParts(r.ot.parts))} ${otCell(r)}</p>
+      <div class="row"><label>Hours to count<input type="number" id="otH" step="0.25" min="0" max="${r.ot.min/60}" value="${Math.round((r.ot.countedMin||(r.ot.state==="refused"?0:r.ot.min))/0.6)/100}" style="width:110px"></label>
+      <button class="btn primary" id="otOk">Approve</button><button class="btn danger" id="otNo">Refuse</button></div>`:""}
     <h3>Set status for this day</h3>
     <div class="row"><label>Status<select id="oStatus"><option value="">— Clear (use punches) —</option>${OVERRIDES.map(([v,t])=>`<option value="${v}" ${ov?.status===v?"selected":""}>${t}</option>`).join("")}</select></label>
       <label>Until (optional)<input type="date" id="oTo" value="${esc(ov?.to||"")}"></label>
@@ -571,10 +622,16 @@ async function openDetail(r){
   $("drawer").classList.add("open");
   $("dClose").onclick = () => $("drawer").classList.remove("open");
   $("oSave").onclick = () => saveOverride(r.empId, r.date, $("oStatus").value, $("oNote").value, $("oTo").value);
+  if (r.ot){
+    const save = async m => { try{ await saveOvertime([{empId:r.empId, date:r.date, minutes:m}], `Overtime ${r.empId} ${r.date}: ${m} min`); $("drawer").classList.remove("open"); }catch(e){ toast(e.message, 6000); } };
+    $("otOk").onclick = () => { const h=+$("otH").value; if (!(h>0)){ toast("Enter the hours to count, or press Refuse"); return; }
+      const m=Math.round(h*60); save(Math.abs(m-r.ot.min)<=1 ? r.ot.min : Math.min(m, r.ot.min)); };
+    $("otNo").onclick = () => save(0);
+  }
   const box = $("dPunches");
   r.punches.forEach((p,i) => {
     const div = document.createElement("div"); div.className="punch";
-    div.innerHTML = `<img id="img${i}" alt="selfie"><div style="flex:1"><div><b>${p.type==="IN"?"Check-in":"Check-out"} ${esc(p.time)}</b>
+    div.innerHTML = `<img id="img${i}" alt="selfie"><div style="flex:1"><div><b>${p.type==="IN"?"Check-in":"Check-out"} ${esc(p.time)}${p.nextDay?" (next day)":""}</b>
       ${p.valid?'<span class="pill s-ok">Valid</span>':'<span class="pill s-bad">Rejected</span>'}</div>
       <div class="small muted">${p.locationName?`<b>${esc(p.locationName)}</b> · `:""}${p.distance!=null?(p.valid||!(p.reasons||[]).includes("OUTSIDE_AREA")?`${p.distance} m from centre`:`${p.distance} m outside`):""} · GPS ±${esc(p.acc)} m · <a target="_blank" rel="noopener" href="https://www.openstreetmap.org/?mlat=${esc(p.lat)}&mlon=${esc(p.lng)}#map=18/${esc(p.lat)}/${esc(p.lng)}">map</a></div>
       ${p.by?`<div class="small"><b>Recorded by ${esc(p.byName||p.by)}</b> (supervisor's phone)</div>`:""}
@@ -618,7 +675,7 @@ function drawDetailMap(r){
   dmap = L.map("dmap",{attributionControl:false, zoomAnimation:false, fadeAnimation:false, markerZoomAnimation:false}).setView([home.lat,home.lng],16);
   addBaseLayers(dmap, false);
   locs.forEach(l=>{ const lay=fenceLayer(l, l===home?"#facc15":"#94a3b8"); if (lay) lay.bindTooltip(l.name||"").addTo(dmap); });
-  const b = (fenceLayer(home)||L.circle([home.lat,home.lng],{radius:100})).getBounds();
+  const b = home.type==="polygon" && (home.polygon||[]).length>=3 ? L.latLngBounds(home.polygon) : L.latLng(home.lat,home.lng).toBounds(2*(home.radius||150));
   r.punches.forEach(p=>{
     const ll=[+p.lat,+p.lng]; if (isNaN(ll[0])) return;
     L.circleMarker(ll,{radius:7,color:p.valid?"#15803d":"#b91c1c",fillOpacity:.9}).bindTooltip(`${p.type} ${p.time}${p.locationName?" · "+p.locationName:""}`).addTo(dmap);
@@ -665,9 +722,10 @@ async function loadMonth(){
   mSum = monthSummaryFiltered();
   $("monthInfo").innerHTML = `${esc(monthDoc.ethiopianRange)} · updated ${esc(monthDoc.generated.replace("T"," ").slice(0,16))}`
     + (fl ? ` · Showing <b>${esc(fl)}</b>: ${mSum.length} of ${monthDoc.summary.length} employees` + ($("mSite").value ? ` <span class="muted">(people who worked at or are assigned to this site; their counts are for the whole month — use Date range for site-only totals)</span>` : "") : "");
-  $("sumTable").innerHTML = `<tr><th>Employee</th><th>Working days</th><th>Present</th><th>On time</th><th>Late</th><th>Late min</th><th>Early</th><th>Early min</th><th>Absent</th><th>Missing punch</th><th>Leave</th><th>Hours</th><th>Flagged</th><th>Suspicious</th><th>By foreman</th><th>Attendance</th><th>Days per location</th></tr>` +
-    (mSum.length ? "" : `<tr><td colspan="17" class="muted">No employees match these filters.</td></tr>`) +
-    mSum.map(s=>`<tr><td><b>${esc(s.name)}</b><div class="small muted">${esc(s.empId)} · ${esc(deptOf(s.empId, s.department))}</div></td><td>${s.workingDays}</td><td>${s.present}</td><td>${s.onTime}</td><td>${s.late}</td><td>${s.lateMinutes}</td><td>${s.earlyLeave}</td><td>${s.earlyMinutes}</td><td class="${s.absent?'err':''}">${s.absent}</td><td>${s.missingPunch}</td><td>${s.leave}</td><td>${s.workedHours}</td><td class="${s.flaggedPunches?'err':''}">${s.flaggedPunches}</td><td class="${s.suspicious?'warnc':''}">${s.suspicious||0}</td><td>${s.recordedByOthers||0}</td><td><b>${s.attendancePct==null?"":s.attendancePct+"%"}</b></td><td class="small">${esc(Object.entries(s.locations||{}).map(([k,v])=>`${k} ${v}`).join(", "))}</td></tr>`).join("");
+  const ot = !!monthDoc.overtime;
+  $("sumTable").innerHTML = `<tr><th>Employee</th><th>Working days</th><th>Present</th><th>On time</th><th>Late</th><th>Late min</th><th>Early</th><th>Early min</th><th>Absent</th><th>Missing punch</th><th>Leave</th><th>Hours</th><th>Flagged</th><th>Suspicious</th><th>By foreman</th><th>Attendance</th>${ot?"<th>OT day</th><th>OT night</th><th>OT rest day</th><th>OT holiday</th><th>OT paid h</th><th>OT waiting</th>":""}<th>Days per location</th></tr>` +
+    (mSum.length ? "" : `<tr><td colspan="23" class="muted">No employees match these filters.</td></tr>`) +
+    mSum.map(s=>`<tr><td><b>${esc(s.name)}</b><div class="small muted">${esc(s.empId)} · ${esc(deptOf(s.empId, s.department))}</div></td><td>${s.workingDays}</td><td>${s.present}</td><td>${s.onTime}</td><td>${s.late}</td><td>${s.lateMinutes}</td><td>${s.earlyLeave}</td><td>${s.earlyMinutes}</td><td class="${s.absent?'err':''}">${s.absent}</td><td>${s.missingPunch}</td><td>${s.leave}</td><td>${s.workedHours}</td><td class="${s.flaggedPunches?'err':''}">${s.flaggedPunches}</td><td class="${s.suspicious?'warnc':''}">${s.suspicious||0}</td><td>${s.recordedByOthers||0}</td><td><b>${s.attendancePct==null?"":s.attendancePct+"%"}</b></td>${ot?otCols(s):""}<td class="small">${esc(Object.entries(s.locations||{}).map(([k,v])=>`${k} ${v}`).join(", "))}</td></tr>`).join("");
   const days = monthDoc.days;
   $("gridTable").innerHTML = `<tr><th class="nm">Employee</th>${days.map(d=>`<th title="${esc(monthDoc.holidays[d]||"")}">${d.slice(8)}<div class="small muted">${new Date(d+"T12:00:00Z").toLocaleDateString("en-GB",{weekday:"short",timeZone:"UTC"}).slice(0,2)}</div></th>`).join("")}</tr>` +
     mSum.map(s=>`<tr><td class="nm">${esc(s.name)}</td>${days.map(d=>{const c=monthDoc.grid[s.empId]?.[d]||""; return `<td class="c-${c.replace("*","s")}">${esc(c)}</td>`;}).join("")}</tr>`).join("");
@@ -738,6 +796,13 @@ $("rShow").onclick = showRange;
 $("rDept").onchange = () => { fillEmp("rEmp","rDept"); if (rLabel) showRange(); };
 ["rLoc","rEmp"].forEach(id => $(id).onchange = () => { if (rLabel) showRange(); });
 
+const otCols = s => { const o=s.overtime||{}; return ["day","night","rest","holiday"].map(k=>`<td>${o[k]||""}</td>`).join("")+`<td><b>${o.paid||""}</b></td><td class="${o.waiting?"warnc":""}">${o.waiting||""}</td>`; };
+function otTotals(rows){
+  const l = rows.map(r=>r.ot).filter(Boolean), r2 = x => Math.round(x*100)/100, o = {};
+  ["day","night","rest","holiday"].forEach(k=>o[k]=r2(l.reduce((a,x)=>a+x.counted[k],0)/60));
+  o.paid = r2(l.reduce((a,x)=>a+x.paidHours,0)); o.waiting = r2(l.filter(x=>x.state==="waiting").reduce((a,x)=>a+x.min,0)/60);
+  return o;
+}
 function summarize(rows){
   const by = {};
   rows.forEach(r => (by[r.empId] = by[r.empId] || {empId:r.empId, name:r.name, department:r.department, rows:[]}).rows.push(r));
@@ -751,6 +816,7 @@ function summarize(rows){
       absent:n(["ABSENT"]), missingPunch:n(["MISSING_IN","MISSING_OUT"]), leave:n(["LEAVE","SICK","PERMISSION"]), holidays:n(["HOLIDAY"]),
       workedHours:Math.round(g.rows.reduce((a,r)=>a+(r.workedMin||0),0)/6)/10, flaggedPunches:g.rows.reduce((a,r)=>a+(r.flags||0),0),
       suspicious:g.rows.reduce((a,r)=>a+(r.warnings||0),0), recordedByOthers:g.rows.filter(r=>r.recordedBy).length,
+      overtime: otTotals(g.rows),
       attendancePct: work ? Math.round(1000*present/work)/10 : null,
       locations: Object.entries(locs).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`${k} ${v}`).join(", ") };
   });
@@ -793,21 +859,23 @@ async function showRange(){
   $("rTiles").innerHTML = [["Present days",sum("present"),"okc"],["Late",sum("late"),""],["Early leave",sum("earlyLeave"),""],["Absent",sum("absent"),"err"],
     ["Missing punch",sum("missingPunch"),"err"],["Leave",sum("leave"),""],["Hours worked",Math.round(sum("workedHours")),""],["Flagged punches",sum("flaggedPunches"),sum("flaggedPunches")?"err":""],["Suspicious",sum("suspicious"),sum("suspicious")?"warnc":""]]
     .map(([t,n,c])=>`<div class="tile"><div class="n ${c}">${n}</div><div class="t">${t}</div></div>`).join("");
-  $("rSum").innerHTML = `<tr><th>Employee</th><th>Working days</th><th>Present</th><th>On time</th><th>Late</th><th>Late min</th><th>Early</th><th>Early min</th><th>Absent</th><th>Missing punch</th><th>Leave</th><th>Hours</th><th>Flagged</th><th>Suspicious</th><th>By foreman</th><th>Attendance</th><th>Days per location</th></tr>` +
-    (rSumRows.length ? rSumRows.map(s=>`<tr><td><b>${esc(s.name)}</b><div class="small muted">${esc(s.empId)}</div></td><td>${s.workingDays}</td><td>${s.present}</td><td>${s.onTime}</td><td>${s.late}</td><td>${s.lateMinutes}</td><td>${s.earlyLeave}</td><td>${s.earlyMinutes}</td><td class="${s.absent?'err':''}">${s.absent}</td><td>${s.missingPunch}</td><td>${s.leave}</td><td>${s.workedHours}</td><td class="${s.flaggedPunches?'err':''}">${s.flaggedPunches}</td><td class="${s.suspicious?'warnc':''}">${s.suspicious}</td><td>${s.recordedByOthers}</td><td><b>${s.attendancePct==null?"":s.attendancePct+"%"}</b></td><td class="small">${esc(s.locations)}</td></tr>`).join("")
-     : `<tr><td colspan="17" class="muted">No matching records.</td></tr>`);
-  $("rDetail").innerHTML = `<tr><th>Date</th><th>Employee</th><th>Status</th><th>Location</th><th>Check-in</th><th>Check-out</th><th>Late</th><th>Early</th><th>Worked</th><th>Flags</th><th>Note</th></tr>` +
+  const ot = rRows.some(r=>r.ot);
+  $("rSum").innerHTML = `<tr><th>Employee</th><th>Working days</th><th>Present</th><th>On time</th><th>Late</th><th>Late min</th><th>Early</th><th>Early min</th><th>Absent</th><th>Missing punch</th><th>Leave</th><th>Hours</th><th>Flagged</th><th>Suspicious</th><th>By foreman</th><th>Attendance</th>${ot?"<th>OT day</th><th>OT night</th><th>OT rest day</th><th>OT holiday</th><th>OT paid h</th><th>OT waiting</th>":""}<th>Days per location</th></tr>` +
+    (rSumRows.length ? rSumRows.map(s=>`<tr><td><b>${esc(s.name)}</b><div class="small muted">${esc(s.empId)}</div></td><td>${s.workingDays}</td><td>${s.present}</td><td>${s.onTime}</td><td>${s.late}</td><td>${s.lateMinutes}</td><td>${s.earlyLeave}</td><td>${s.earlyMinutes}</td><td class="${s.absent?'err':''}">${s.absent}</td><td>${s.missingPunch}</td><td>${s.leave}</td><td>${s.workedHours}</td><td class="${s.flaggedPunches?'err':''}">${s.flaggedPunches}</td><td class="${s.suspicious?'warnc':''}">${s.suspicious}</td><td>${s.recordedByOthers}</td><td><b>${s.attendancePct==null?"":s.attendancePct+"%"}</b></td>${ot?otCols(s):""}<td class="small">${esc(s.locations)}</td></tr>`).join("")
+     : `<tr><td colspan="23" class="muted">No matching records.</td></tr>`);
+  $("rDetail").innerHTML = `<tr><th>Date</th><th>Employee</th><th>Status</th><th>Location</th><th>Check-in</th><th>Check-out</th><th>Late</th><th>Early</th><th>Worked</th>${ot?"<th>Overtime</th>":""}<th>Flags</th><th>Note</th></tr>` +
     rRows.map((r,i)=>`<tr class="click" data-i="${i}"><td style="white-space:nowrap">${esc(r.date)}<div class="small muted">${new Date(r.date+"T12:00:00Z").toLocaleDateString("en-GB",{weekday:"short",timeZone:"UTC"})}</div></td>
       <td><b>${esc(r.name)}</b><div class="small muted">${esc(r.empId)}</div></td><td>${pill(r.status)}</td><td class="small">${esc(r.location||"")}</td>
-      <td>${esc(r.in?.time||"")}</td><td>${esc(r.out?.time||"")}</td><td>${mins(r.lateMin)}</td><td>${mins(r.earlyMin)}</td><td>${hrs(r.workedMin)}</td>
+      <td>${esc(ptime(r.in))}</td><td>${esc(ptime(r.out))}</td><td>${mins(r.lateMin)}</td><td>${mins(r.earlyMin)}</td><td>${hrs(r.workedMin)}</td>${ot?`<td>${otCell(r)}</td>`:""}
       <td>${flagPills(r)}</td><td class="small">${esc(noteOf(r))}</td></tr>`).join("");
   $("rDetail").querySelectorAll("tr.click").forEach(tr => tr.onclick = () => openDetail(rRows[+tr.dataset.i]));
   $("rXlsx").disabled = $("rCsv").disabled = !rRows.length;
 }
-const SUM_HEAD = ["Employee ID","Name","Department","Working days","Present","On time","Late","Late (min)","Early leave","Early (min)","Absent","Missing punch","Leave","Holidays","Hours worked","Flagged punches","Suspicious","Days recorded by foreman","Attendance %","Days per location"];
-const DET_HEAD = ["Date","Day","Employee ID","Name","Department","Status","Location","Check-in","Check-out","Late (min)","Early (min)","Hours","Flagged punches","Note"];
-const sumLine = s => [s.empId,s.name,s.department,s.workingDays,s.present,s.onTime,s.late,s.lateMinutes,s.earlyLeave,s.earlyMinutes,s.absent,s.missingPunch,s.leave,s.holidays,s.workedHours,s.flaggedPunches,s.suspicious,s.recordedByOthers,s.attendancePct??"",s.locations];
-const detLine = r => [r.date,new Date(r.date+"T12:00:00Z").toLocaleDateString("en-GB",{weekday:"short",timeZone:"UTC"}),r.empId,r.name,r.department,(STATUS[r.status]||[r.status])[0],r.location||"",r.in?.time||"",r.out?.time||"",r.lateMin||"",r.earlyMin||"",r.workedMin?Math.round(r.workedMin/6)/10:"",r.flags||"",noteOf(r)+(r.warnings?` · ${r.warnings} suspicious`:"")];
+const SUM_HEAD = ["Employee ID","Name","Department","Working days","Present","On time","Late","Late (min)","Early leave","Early (min)","Absent","Missing punch","Leave","Holidays","Hours worked","Flagged punches","Suspicious","Days recorded by foreman","Attendance %","Days per location","OT day (h)","OT night (h)","OT rest day (h)","OT holiday (h)","OT paid hours (x rate)","OT waiting (h)"];
+const DET_HEAD = ["Date","Day","Employee ID","Name","Department","Status","Location","Check-in","Check-out","Late (min)","Early (min)","Hours","Flagged punches","Note","Shift","Overtime (h)","Overtime status","Overtime counted (h)"];
+const sumLine = s => [s.empId,s.name,s.department,s.workingDays,s.present,s.onTime,s.late,s.lateMinutes,s.earlyLeave,s.earlyMinutes,s.absent,s.missingPunch,s.leave,s.holidays,s.workedHours,s.flaggedPunches,s.suspicious,s.recordedByOthers,s.attendancePct??"",s.locations,...["day","night","rest","holiday","paid","waiting"].map(k=>(s.overtime||{})[k]||"")];
+const detLine = r => [r.date,new Date(r.date+"T12:00:00Z").toLocaleDateString("en-GB",{weekday:"short",timeZone:"UTC"}),r.empId,r.name,r.department,(STATUS[r.status]||[r.status])[0],r.location||"",ptime(r.in),ptime(r.out),r.lateMin||"",r.earlyMin||"",r.workedMin?Math.round(r.workedMin/6)/10:"",r.flags||"",noteOf(r)+(r.warnings?` · ${r.warnings} suspicious`:""),
+  r.shift||"", r.ot?Math.round(r.ot.min/0.6)/100:"", r.ot?OT_STATE[r.ot.state][0]:"", r.ot?Math.round(r.ot.countedMin/0.6)/100:""];
 const rangeFile = ext => `attendance_${$("rFrom").value}_to_${$("rTo").value}${$("rEmp").value?"_"+$("rEmp").value:""}${filterLabel("rDept","rLoc")?"_"+filterLabel("rDept","rLoc").replace(/[^A-Za-z0-9]+/g,"-"):""}.${ext}`;
 $("rXlsx").onclick = () => {
   if (!window.XLSX){ toast("Excel library did not load. Check the internet, or use CSV."); return; }
@@ -852,7 +920,7 @@ function renderEmployees(){
   const list = q ? all.filter(e=>[e.id,e.name,e.department,e.phone].some(v=>String(v||"").toLowerCase().includes(q))) : all;
   $("empCount").textContent = all.length ? `(${all.filter(e=>e.active!==false).length} active of ${all.length})` : "";
   $("empTable").innerHTML = `<tr><th>ID</th><th>Name</th><th>Department</th><th>Phone</th><th>Start date</th><th>Locations</th><th>Registered phone</th><th>Status</th><th></th></tr>` +
-    (list.length ? list.map((e,i)=>`<tr><td class="mono">${esc(e.id)}</td><td><b>${esc(e.name)}</b>${e.role==="supervisor"?' <span class="pill s-info">Supervisor</span>':""}</td><td>${esc(e.department)}</td><td>${esc(e.phone)}</td><td>${esc(e.joined)}</td><td class="small">${esc(locNames(e))}</td>
+    (list.length ? list.map((e,i)=>`<tr><td class="mono">${esc(e.id)}</td><td><b>${esc(e.name)}</b>${e.role==="supervisor"?' <span class="pill s-info">Supervisor</span>':""}${shiftName(e)?` <span class="pill s-grey">${esc(shiftName(e))}</span>`:""}</td><td>${esc(e.department)}</td><td>${esc(e.phone)}</td><td>${esc(e.joined)}</td><td class="small">${esc(locNames(e))}</td>
       <td class="small">${e.deviceId?(e.deviceId.startsWith("web-")?`iPhone app <span class="mono muted">${esc(e.deviceId.slice(4,10))}</span>`:`Android <span class="mono muted">${esc(e.deviceId.slice(0,6))}</span>`):'<span class="muted">bound at first check-in</span>'}</td>
       <td>${e.active!==false?'<span class="pill s-ok">Active</span>':'<span class="pill s-grey">Inactive</span>'}</td>
       <td style="white-space:nowrap"><button class="btn small" data-a="qr" data-i="${i}">Enroll phone</button>
@@ -881,6 +949,7 @@ async function empAction(a, e){
     renderEmployees(); toast("Saved");
   }catch(err){ toast(err.message, 6000); }
 }
+const shiftName = e => ((st.company.shifts||[]).find(s=>s.id===e.shift)||{}).name || "";
 function locNames(e){
   const locs = companyLocations(st.company);
   if (!e.locations || !e.locations.length) return locs.length>1 ? "All locations" : (locs[0]?.name||"");
@@ -893,6 +962,7 @@ function editEmployee(e){
     <label>Phone<input id="xPhone" value="${esc(e.phone)}"></label><br>
     <label>Start date<input type="date" id="xJoined" value="${esc(e.joined)}"></label><br>
     <label style="flex-direction:row;align-items:center;gap:8px;color:var(--ink)"><input type="checkbox" id="xSup" ${e.role==="supervisor"?"checked":""}> Supervisor (foreman / HR attendance staff): can record attendance for other employees at their sites</label><br>
+    ${(st.company.shifts||[]).length?`<label>Shift<select id="xShift"><option value="">Normal working hours</option>${st.company.shifts.map(s=>`<option value="${esc(s.id)}" ${e.shift===s.id?"selected":""}>${esc(s.name)}</option>`).join("")}</select></label><div class="small muted">A new shift applies from today.</div><br>`:""}
     <div class="small" style="font-weight:600;color:var(--muted);margin-bottom:4px">Allowed locations</div>
     <label style="flex-direction:row;align-items:center;gap:8px;color:var(--ink)"><input type="checkbox" id="xAll" ${!(e.locations&&e.locations.length)?"checked":""}> All locations</label>
     <div id="xLocs" style="margin:6px 0 12px 4px">${companyLocations(st.company).map(l=>`<label style="flex-direction:row;align-items:center;gap:8px;color:var(--ink);margin:4px 0"><input type="checkbox" class="xLoc" value="${esc(l.id)}" ${(e.locations||[]).includes(l.id)?"checked":""}> ${esc(l.name)}</label>`).join("")}</div>
@@ -906,6 +976,7 @@ function editEmployee(e){
       await reloadConfig();
       const t = st.employees.employees.find(x=>x.id===e.id);
       Object.assign(t, {name:$("xName").value.trim(), department:$("xDept").value.trim(), phone:$("xPhone").value.trim(), joined:$("xJoined").value});
+      if ($("xShift")){ if ($("xShift").value) t.shift = $("xShift").value; else delete t.shift; }
       if ($("xSup").checked) t.role = "supervisor"; else delete t.role;
       const picked = [...document.querySelectorAll(".xLoc:checked")].map(x=>x.value);
       if ($("xAll").checked || !picked.length) delete t.locations; else t.locations = picked;
@@ -937,7 +1008,8 @@ const COLS = {
   joined:["start date","joined","join date","date joined","hire date","employment date","date of employment"],
   supervisor:["supervisor","foreman","role"],
   locations:["locations","location","site","sites","branch","branches"],
-  active:["active","status"]
+  active:["active","status"],
+  shift:["shift","shift name","work shift"]
 };
 const normH = h => String(h||"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
 function pad2(n){ return String(n).padStart(2,"0"); }
@@ -959,9 +1031,9 @@ const yes = v => /^(y|yes|true|1|x|✓|supervisor|foreman)$/i.test(String(v||"")
 
 $("iTpl").onclick = () => {
   const loc = companyLocations(st.company||{})[0]?.name || "Head office";
-  const rows = [["Employee ID","Full name","Department","Phone","Start date","Supervisor","Locations"],
-                ["occ-000234","Abebe Kebede","Construction","0911000000","2026-01-05","no",loc],
-                ["occ-000235","Chaltu Gemechu","HR","0922000000","2026-02-10","yes",""]];
+  const rows = [["Employee ID","Full name","Department","Phone","Start date","Supervisor","Locations","Shift"],
+                ["occ-000234","Abebe Kebede","Construction","0911000000","2026-01-05","no",loc,""],
+                ["occ-000235","Chaltu Gemechu","HR","0922000000","2026-02-10","yes","",""]];
   const ws = XLSX.utils.aoa_to_sheet(rows); ws["!cols"]=[{wch:14},{wch:26},{wch:18},{wch:14},{wch:12},{wch:11},{wch:28}];
   const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Employees");
   XLSX.writeFile(wb, "employee-import-template.xlsx");
@@ -1012,6 +1084,10 @@ function planImport(aoa){
       it.locations = []; names.forEach(n=>{ const l = locs.find(l=>l.name.toLowerCase()===n.toLowerCase() || l.id.toLowerCase()===n.toLowerCase());
         if (l) it.locations.push(l.id); else it.problems.push(`unknown location “${n}”`); });
     }
+    if (map.shift!=null){
+      const n = String(get(row,"shift")).trim(), sh = (st.company.shifts||[]).find(x=>x.name.toLowerCase()===n.toLowerCase());
+      if (!n || /^(normal|default|normal working hours)$/i.test(n)) it.shift = ""; else if (sh) it.shift = sh.id; else it.problems.push(`unknown shift “${n}”`);
+    }
     if (!it.name) it.problems.push("no name");
     if (it.id && !ID_OK.test(it.id)) it.problems.push("ID may only use letters, numbers, - _ and .");
     if (it.id){ const k = idKey(it.id); if (seen[k]) it.problems.push(`same ID as row ${seen[k]}`); else seen[k] = it.line;
@@ -1022,6 +1098,7 @@ function planImport(aoa){
       ["name","department","phone","joined"].forEach(f=>{ if (it[f] && it[f]!==(it.old[f]||"")) ch.push(f==="joined"?"start date":f); });
       if (it.role!=null && (it.role||"")!==(it.old.role||"")) ch.push(it.role?"made supervisor":"no longer supervisor");
       if (it.locations && JSON.stringify(it.locations)!==JSON.stringify(it.old.locations||[])) ch.push("locations");
+      if (it.shift!=null && it.shift!==(it.old.shift||"")) ch.push("shift");
       if (it.active!=null && it.active!==(it.old.active!==false)) ch.push(it.active?"activated":"deactivated");
       it.changes = ch; if (!ch.length) it.action = "same";
     }
@@ -1070,6 +1147,7 @@ async function runImport(){
                list.push(t); byKey[idKey(t.id)] = t; added++; }
       else { ["name","department","phone","joined"].forEach(f=>{ if (x[f]) t[f]=x[f]; }); updated++; }
       if (x.role!=null){ if (x.role) t.role="supervisor"; else delete t.role; }
+      if (x.shift!=null){ if (x.shift) t.shift=x.shift; else delete t.shift; }
       if (x.locations){ if (x.locations.length) t.locations=x.locations; else delete t.locations; }
       if (x.active!=null){ t.active = x.active; if (!x.active) t.leftOn = t.leftOn||today; else delete t.leftOn; }
     }
@@ -1126,6 +1204,13 @@ function renderCompany(){
   const sc = c.schedule || {};
   $("schedTable").innerHTML = `<tr><th>Day</th><th>Working</th><th>Start</th><th>End</th></tr>` + DAYS.map((d,i)=>{ const s=sc[i]||{on:i<5,start:"08:00",end:"17:00"};
     return `<tr><td>${d.slice(0,3)}</td><td><input type="checkbox" id="sOn${i}" ${s.on?"checked":""}></td><td><input type="time" id="sStart${i}" value="${s.start}"></td><td><input type="time" id="sEnd${i}" value="${s.end}"></td></tr>`; }).join("");
+  $("cBreak").value = c.breakMinutes||0;
+  shiftEdit = JSON.parse(JSON.stringify(c.shifts||[])); renderShifts();
+  const o = c.overtime||{}, r = Object.assign({}, OT_RATES, o.rates||{});
+  $("oOn").checked = !!o.on; $("oNeed").checked = o.needApproval!==false; $("oMin").value = o.minMinutes ?? 30;
+  $("oRest").innerHTML = DAYS.map((d,i)=>`<option value="${i}">${d}</option>`).join(""); $("oRest").value = o.restDay ?? 6;
+  for (const k in OT_RATES) $("oR"+k).value = r[k];
+  $("oBox").style.display = $("oOn").checked ? "" : "none";
   if (!map){
     map = L.map("map", {tap:true}).setView([curLoc().lat, curLoc().lng], 17);
     addBaseLayers(map, true);
@@ -1258,6 +1343,31 @@ $("lPasteBtn").onclick = () => {
   else toast("No coordinates found. Paste like: 9.0108, 38.7613");
 };
 
+const OT_RATES = {day:1.5, night:1.75, rest:2, holiday:2.5};
+let shiftEdit = [];
+$("oOn").onchange = () => { $("oBox").style.display = $("oOn").checked ? "" : "none"; };
+const shiftUsers = id => (st.employees.employees||[]).filter(e=>e.shift===id && e.active!==false).length;
+function readShifts(){
+  shiftEdit.forEach((s,k)=>{ if (!$("hName"+k)) return;
+    s.name = $("hName"+k).value.trim(); s.breakMinutes = Math.max(0, +$("hBreak"+k).value||0);
+    s.schedule = {}; DAYS.forEach((d,i)=>{ s.schedule[i] = {on:$(`hOn${k}_${i}`).checked, start:$(`hStart${k}_${i}`).value||"08:00", end:$(`hEnd${k}_${i}`).value||"17:00"}; });
+  });
+}
+function renderShifts(){
+  $("shiftList").innerHTML = shiftEdit.map((s,k)=>`<div style="border:1px solid var(--line,#e2e8f0);border-radius:10px;padding:12px;margin-bottom:10px">
+    <div class="row"><label style="flex:1;min-width:160px">Shift name<input id="hName${k}" value="${esc(s.name)}" placeholder="e.g. Night guard"></label>
+      <label>Break (min)<input type="number" min="0" max="240" id="hBreak${k}" value="${s.breakMinutes||0}" style="width:90px"></label>
+      <button class="btn danger" data-del="${k}">Delete shift</button></div>
+    <div class="small muted" style="margin:4px 0">${shiftUsers(s.id)} employee(s) in this shift</div>
+    <div style="overflow-x:auto"><table class="sched" style="width:auto"><tr><th>Day</th><th>Working</th><th>Start</th><th>End</th></tr>${DAYS.map((d,i)=>{ const x=(s.schedule||{})[i]||{on:i<5,start:"08:00",end:"17:00"};
+      return `<tr><td>${d.slice(0,3)}</td><td><input type="checkbox" id="hOn${k}_${i}" ${x.on?"checked":""}></td><td><input type="time" id="hStart${k}_${i}" value="${x.start}"></td><td><input type="time" id="hEnd${k}_${i}" value="${x.end}"></td></tr>`; }).join("")}</table></div>
+    <button class="btn small" data-copy="${k}" style="margin-top:6px">Copy Monday's hours to all days</button></div>`).join("");
+  $("shiftList").querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>{ readShifts(); const s=shiftEdit[+b.dataset.del], n=shiftUsers(s.id);
+    if (n){ toast(`${n} employee(s) are in “${s.name}”. Move them to another shift first.`, 6000); return; }
+    shiftEdit.splice(+b.dataset.del,1); renderShifts(); });
+  $("shiftList").querySelectorAll("[data-copy]").forEach(b=>b.onclick=()=>{ readShifts(); const s=shiftEdit[+b.dataset.copy]; for (let i=1;i<7;i++) Object.assign(s.schedule[i], {start:s.schedule[0].start, end:s.schedule[0].end}); renderShifts(); });
+}
+$("shiftAdd").onclick = () => { readShifts(); shiftEdit.push({id:"sh"+Date.now().toString(36), name:"", breakMinutes:0, schedule:Object.fromEntries(DAYS.map((d,i)=>[i,{on:i<5,start:"20:00",end:"05:00"}]))}); renderShifts(); };
 $("cSave").onclick = async () => {
   const c = st.company; const locs = companyLocations(c);
   for (const l of locs){
@@ -1270,19 +1380,26 @@ $("cSave").onclick = async () => {
   const big = locs.filter(l=>l.type!=="polygon" && l.radius>1000);
   if (big.length && !confirm(`${big.map(l=>`${l.name}: ${l.radius} m`).join(", ")}\n\nThis radius is very large: people far from the office would count as present. Save anyway?`)) return;
   const sched = {}; DAYS.forEach((d,i)=>{ sched[i] = {on:$("sOn"+i).checked, start:$("sStart"+i).value||"08:00", end:$("sEnd"+i).value||"17:00"}; });
-  for (const i in sched) if (sched[i].on && sched[i].end <= sched[i].start){ toast(`${DAYS[i]}: end must be after start`); return; }
+  for (const i in sched) if (sched[i].on && sched[i].end <= sched[i].start){ toast(`${DAYS[i]}: end must be after start. For night work, add a shift.`, 6000); return; }
+  readShifts();
+  const names = shiftEdit.map(s=>s.name.toLowerCase());
+  if (names.some(n=>!n)){ toast("Every shift needs a name"); return; }
+  if (new Set(names).size!==names.length){ toast("Two shifts have the same name"); return; }
+  for (const s of shiftEdit) for (const i in s.schedule) if (s.schedule[i].on && s.schedule[i].end===s.schedule[i].start){ toast(`${s.name}, ${DAYS[i]}: start and end are the same`); return; }
   const first = locs[0];
   Object.assign(c, { name:$("cName").value.trim()||"My Company", timezone:TZ, locations:locs,
     geofence:{ type:first.type, lat:first.lat, lng:first.lng, radius:first.radius, polygon:first.polygon },
     maxAccuracy:+$("cAcc").value||50, requireSelfie:$("cSelfie").checked, requireLiveness:$("cLive").checked, graceMinutes:+$("cGrace").value||0,
     checkInOpensMinutes:+$("cOpen").value||90, checkOutClosesMinutes:+$("cClose").value||240, maxClockDriftMinutes:+$("cDrift").value||10, reminderMinutes:Math.max(0, Math.min(60, +$("cRemind").value||10)),
-    reportsStartDate:$("cStart").value||todayAddis(), schedule:sched });
+    reportsStartDate:$("cStart").value||todayAddis(), schedule:sched, breakMinutes:Math.max(0,+$("cBreak").value||0), shifts:shiftEdit,
+    overtime:{ on:$("oOn").checked, needApproval:$("oNeed").checked, minMinutes:Math.max(0,+$("oMin").value||0), restDay:+$("oRest").value,
+      rates:Object.fromEntries(Object.keys(OT_RATES).map(k=>[k, +$("oR"+k).value||OT_RATES[k]])) } });
   $("cMsg").textContent = "Saving…";
   try{
     await writeJSON(S.adminRepo, "config/company.json", c, "Update company, locations and time rules");
     const pub = { name:c.name, timezone:c.timezone, locations:c.locations, geofence:c.geofence, maxAccuracy:c.maxAccuracy, requireSelfie:c.requireSelfie, requireLiveness:c.requireLiveness,
                   graceMinutes:c.graceMinutes, checkInOpensMinutes:c.checkInOpensMinutes, checkOutClosesMinutes:c.checkOutClosesMinutes, schedule:c.schedule,
-                  reminderMinutes:c.reminderMinutes };
+                  reminderMinutes:c.reminderMinutes, shifts:c.shifts.map(x=>({id:x.id, name:x.name, schedule:x.schedule})) };
     if (S.inboxRepo) await writeJSON(S.inboxRepo, "public/company.json", pub, "Update company settings for phones");
     $("cMsg").innerHTML = '<span class="okc">Saved. Phones get the new locations when the app opens or the employee taps Refresh.</span>';
     $("hdrName").textContent = c.name + " · Attendance";
