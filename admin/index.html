@@ -79,6 +79,11 @@ code,.mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px}
   </nav>
 </header>
 <main>
+<div id="keyWarn" class="card hidden" style="border:2px solid #c62828;background:#fdecea">
+  <b style="color:#c62828">The master key in this browser does not match the server's MASTER_KEY secret.</b>
+  <div class="small" style="margin-top:4px">Phones enrolled from this browser will have all their punches rejected (“Signature check failed”). Enrolling is blocked here until it matches.
+  Open <b>Settings</b> and paste the same master key used on your main computer (the one saved as the MASTER_KEY secret), then press Save &amp; connect.</div>
+</div>
 
 <!-- DAILY -->
 <section id="tab-today">
@@ -431,9 +436,20 @@ async function connect(){
     st.company = company || {}; st.employees = employees || {employees:[]}; st.overrides = overrides || {overrides:[]};
     st.extra = extra || {holidays:[],removed:[]}; st.index = index;
     st.connected = true;
+    checkMasterKey(index);
     $("hdrName").textContent = (st.company.name || "Company") + " · Attendance";
     return true;
   } catch(e){ toast(e.message, 6000); showTab("settings"); return false; }
+}
+// reports/keycheck.json holds a fingerprint of the MASTER_KEY secret (written by the report engine)
+async function checkMasterKey(){
+  st.keyOk = null;
+  try{
+    const kc = DEMO ? null : await readRaw(S.adminRepo, "reports/keycheck.json").catch(()=>null);
+    if (kc && kc.check && S.master) st.keyOk = (await hmacHex(S.master, "__key_check__")).slice(0,16) === kc.check;
+  }catch(e){}
+  $("keyWarn").classList.toggle("hidden", st.keyOk !== false);
+  if ($("checklist")) renderSettings();
 }
 async function reloadConfig(){
   if (DEMO) return;
@@ -1061,6 +1077,7 @@ $("empFind").oninput = () => renderEmployees();
 function webUrl(){ return S.webUrl || "https://addiserp.github.io/addis-gps-attendance-web/"; }
 async function showEnroll(e){
   if (!S.master || !S.empToken || !S.inboxRepo){ toast("Set the inbox repo, employee upload token and master key in Settings first.", 6000); showTab("settings"); return; }
+  if (st.keyOk === false){ toast("This browser's master key does not match the MASTER_KEY secret. Fix it in Settings before enrolling phones.", 8000); showTab("settings"); return; }
   const key = await hmacHex(S.master, e.id);
   const payload = { v:1, inbox:S.inboxRepo, token:S.empToken, empId:e.id, name:e.name, key, company:st.company.name||"" };
   const code = "ATT1:" + utf8ToB64(JSON.stringify(payload));
@@ -1319,6 +1336,8 @@ function renderSettings(){
     ok(!!S.token, "Create an <b>admin token</b> (fine-grained, both repos: Contents read &amp; write, Actions read &amp; write)."),
     ok(!!S.empToken, "Create an <b>employee upload token</b> (fine-grained, inbox repo only: Contents read &amp; write)."),
     ok(!!S.master, "Generate the <b>master key</b> here and save it as the Actions secret <code>MASTER_KEY</code> in addis-gps-attendance."),
+    st.keyOk === false ? `<li>❌ <b style="color:#c62828">The master key here does not match the MASTER_KEY secret.</b> Paste the key from your main computer.</li>`
+      : st.keyOk ? `<li>✅ Master key matches the MASTER_KEY secret.</li>` : `<li>⬜ Master key check: available after the next report run.</li>`,
     "<li>In addis-gps-attendance add the Actions secret <code>INBOX_TOKEN</code> (inbox: Contents read) and the variable <code>INBOX_REPO</code> = addiserp/addis-gps-attendance-inbox.</li>",
     "<li>Set the company area and time rules, then add employees and enroll their phones.</li>",
   ].join("");
