@@ -237,6 +237,7 @@ code,.mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px}
     <h3>Working days and hours</h3>
     <div style="overflow-x:auto;max-width:100%"><table class="sched" style="width:auto" id="schedTable"></table></div>
     <p class="small muted">An employee is <b>late</b> when check-in is after start + grace, and <b>early leave</b> when check-out is before the end time. Punches outside the allowed window are rejected.</p>
+    <div class="small muted" style="margin-bottom:8px">Changes apply from today. Days that are already over keep the rules they had.</div>
     <button class="btn primary" id="cSave">Save company, locations &amp; rules</button> <span class="small" id="cMsg"></span>
   </div>
 </section>
@@ -864,13 +865,17 @@ function renderEmployees(){
 async function empAction(a, e){
   if (a==="qr") return showEnroll(e);
   if (a==="edit") return editEmployee(e);
-  const msg = a==="reset" ? `Reset ${e.name}'s phone? The next phone that checks in will be registered.` :
-    e.active!==false ? `Deactivate ${e.name}? Their app will stop being accepted.` : `Activate ${e.name}?`;
+  const msg = a==="reset" ? `Reset ${e.name}'s phone? The next phone that checks in will be registered. Days already recorded stay as they are.` :
+    e.active!==false ? `Deactivate ${e.name}? Their app will stop being accepted from tomorrow. Past days stay in the reports.` : `Activate ${e.name}?`;
   if (!confirm(msg)) return;
   try{
     await reloadConfig();
     const t = st.employees.employees.find(x=>x.id===e.id);
-    if (a==="reset"){ t.deviceId=""; delete t.deviceBoundAt; }
+    if (a==="reset"){
+      // keep the old phone's record: its punches before now still count, and only later punches can register a new phone
+      if (t.deviceId) t.deviceHistory = (t.deviceHistory||[]).concat({id:t.deviceId, until:Date.now()});
+      t.deviceId=""; t.deviceResetAt=Date.now(); delete t.deviceBoundAt;
+    }
     if (a==="toggle"){ t.active = t.active===false; if (!t.active) t.leftOn = todayAddis(); else delete t.leftOn; }
     await writeJSON(S.adminRepo, "config/employees.json", st.employees, `${a} ${e.id}`);
     renderEmployees(); toast("Saved");
@@ -1188,7 +1193,7 @@ $("locAdd").onclick = () => {
 };
 $("locDel").onclick = () => {
   if (st.company.locations.length<=1) return;
-  if (!confirm(`Delete location “${curLoc().name}”? Press Save afterwards to apply.`)) return;
+  if (!confirm(`Delete location “${curLoc().name}”? Press Save afterwards to apply. Past days worked there stay in the reports.`)) return;
   st.company.locations.splice(locIdx,1); selectLoc(0);
 };
 
